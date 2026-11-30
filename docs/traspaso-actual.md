@@ -19,13 +19,26 @@ que el otro no puede deducir leyendo el repo.
 
 ---
 
-**Última actualización:** 26/11/2026 · Claude, por pedido de JP
+**Última actualización:** 30/11/2026 · Claude, por pedido de JP
 **Traspasos que continúa:** `traspaso-07-09-autenticacion.md` (Tomás),
 `traspaso-04-09-supabase-en-vivo.md` (JP)
 
 ---
 
 ## 1. Dónde está parado el portal
+
+### Eventos: «Descargar PDF» del calendario (30/11)
+
+Botón en la barra del calendario de Eventos. Arma el mes visible (respeta el
+filtro de área) en una hoja A4 apaisada y abre el diálogo de impresión para
+guardarlo como PDF. Es el diseño que JP le pasó al jefe el 30/11: nombre, lugar,
+hora, sigla del área y estado de cada evento, más los totales por estado.
+
+- La hoja se imprime desde un iframe oculto, no desde la página: `impresion.css`
+  fija A4 vertical y no queríamos tocar los reportes que dependen de eso.
+- Feriados: sólo los nacionales inamovibles. Los trasladables cambian por
+  decreto cada año; no están cargados en ningún lado del portal.
+- Si un mes viene muy cargado, reduce la escala para no partir la hoja en dos.
 
 ### Seguimiento: «Actualizar desde Calendar» (26/11)
 

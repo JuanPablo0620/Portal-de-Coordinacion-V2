@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarDays, ClipboardCheck, ClipboardList, List, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { ArrowRight, CalendarDays, ClipboardCheck, ClipboardList, Download, List, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { Aviso, Boton, Chip, Metrica, Pestanias, Semaforo, Tarjeta, Vacio, nivelPorDias } from '../../componentes/Basicos.jsx';
 import { ModalConfirmacion } from '../../componentes/Modal.jsx';
 import { Tabla } from '../../componentes/Tabla.jsx';
@@ -9,6 +9,7 @@ import { LeyendaAreas, identidadArea } from '../../componentes/identidadArea.jsx
 import { CampoSelect } from '../../componentes/Campo.jsx';
 import { GrillaFiltros, TarjetaFiltros, limpiarClaves } from '../../componentes/Filtros.jsx';
 import { FormularioEvento, SeccionRequerimientos } from './FormularioEvento.jsx';
+import { armarHtmlCalendario, imprimirCalendario } from './calendarioImprimible.js';
 import { InvitarReunion } from '../mesas/InvitarReunion.jsx';
 import { EnviarCompromisosMesa } from '../mesas/EnviarCompromisosMesa.jsx';
 import { CARPETA_EVENTOS } from '../../datos/repositorio.js';
@@ -209,6 +210,19 @@ function PanelCalendario({ bd, hoy, filtros, setFiltros, alCargar }) {
   );
   const presentarItem = (item) => identidadArea(item.area, opcionesArea);
 
+  // Sale exactamente lo que se está mirando: el mes visible y el filtro de área.
+  function descargarCalendario() {
+    imprimirCalendario(
+      armarHtmlCalendario({
+        anio: mes.anio,
+        mes: mes.mes,
+        eventos: eventosDelMes.map((e) => ({ ...e, identidad: identidadArea(e.area_organizadora, opcionesArea) })),
+        hoy,
+        filtroArea: filtros.area ? identidadArea(filtros.area, opcionesArea).nombreArea : '',
+      }),
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="no-imprimir flex flex-wrap items-end justify-between gap-3 rounded-card border border-borde bg-card px-4 py-3">
@@ -226,9 +240,19 @@ function PanelCalendario({ bd, hoy, filtros, setFiltros, alCargar }) {
             {opcionesArea.map((opcion) => <option key={opcion.valor} value={opcion.valor}>{opcion.titulo}</option>)}
           </select>
         </div>
-        <p className="text-xs text-gris">
-          <strong className="text-tinta">{conPreparacionPendiente.length}</strong> próximos requieren atención
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-xs text-gris">
+            <strong className="text-tinta">{conPreparacionPendiente.length}</strong> próximos requieren atención
+          </p>
+          <Boton
+            tamanio="sm"
+            icono={Download}
+            onClick={descargarCalendario}
+            title="Calendario del mes visible en una hoja A4 apaisada. En el diálogo, elegí «Guardar como PDF»."
+          >
+            Descargar PDF
+          </Boton>
+        </div>
       </div>
 
       <LeyendaAreas opciones={opcionesArea} />
