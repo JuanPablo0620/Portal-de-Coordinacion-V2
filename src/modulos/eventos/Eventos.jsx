@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarDays, ClipboardCheck, ClipboardList, Download, List, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, ClipboardList, Download, List, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { Aviso, Boton, Chip, Metrica, Pestanias, Semaforo, Tarjeta, Vacio, nivelPorDias } from '../../componentes/Basicos.jsx';
 import { ModalConfirmacion } from '../../componentes/Modal.jsx';
 import { Tabla } from '../../componentes/Tabla.jsx';
-import { Calendario, useMesVisible } from '../../componentes/Calendario.jsx';
-import { LeyendaAreas, identidadArea } from '../../componentes/identidadArea.jsx';
+import { useMesVisible } from '../../componentes/Calendario.jsx';
+import { identidadArea } from '../../componentes/identidadArea.jsx';
 import { CampoSelect } from '../../componentes/Campo.jsx';
 import { GrillaFiltros, TarjetaFiltros, limpiarClaves } from '../../componentes/Filtros.jsx';
 import { FormularioEvento, SeccionRequerimientos } from './FormularioEvento.jsx';
 import { armarHtmlCalendario, imprimirCalendario } from './calendarioImprimible.js';
+import { CalendarioEventos } from './CalendarioEventos.jsx';
 import { InvitarReunion } from '../mesas/InvitarReunion.jsx';
 import { EnviarCompromisosMesa } from '../mesas/EnviarCompromisosMesa.jsx';
 import { CARPETA_EVENTOS } from '../../datos/repositorio.js';
 import { CLAVE_EVENTOS } from '../../datos/invitaciones.js';
 import { UMBRALES, calcularAlertas, TIPOS_ALERTA } from '../../datos/alertas.js';
 import { ESTADOS_EVENTO } from '../../datos/catalogos.js';
-import { diasHasta, eventos as selEventos, hoyISO, itemsCalendario, requerimientosDe } from '../../datos/selectores.js';
+import { diasHasta, eventos as selEventos, hoyISO, requerimientosDe } from '../../datos/selectores.js';
 import { fecha as fFecha, textoVencimiento } from '../../utilidades/formato.js';
 import { acciones, useBD } from '../../estado/tienda.js';
 import { conSecretariaGeneral, useOpciones } from '../../utilidades/catalogos.js';
@@ -131,7 +132,6 @@ export default function Eventos() {
           hoy={hoy}
           filtros={filtros}
           setFiltros={setFiltros}
-          alCargar={() => setFormulario({})}
         />
       )}
       {filtros.tab === 'lista' && (
@@ -172,8 +172,14 @@ export default function Eventos() {
 
 /* ── Calendario ─────────────────────────────────────────────────────── */
 
-function PanelCalendario({ bd, hoy, filtros, setFiltros, alCargar }) {
+/**
+ * La vista de mes «estilo oficina» (ver `CalendarioEventos.jsx`). Acá solo se
+ * arman los datos: los eventos del mes visible con el filtro de área, los
+ * próximos para el panel y el PDF del mes.
+ */
+function PanelCalendario({ bd, hoy, filtros, setFiltros }) {
   const mes = useMesVisible(hoy);
+  const [diaElegido, setDiaElegido] = useState('');
   const opcionesAreaBase = useOpciones('areas');
   const opcionesArea = useMemo(() => conSecretariaGeneral(opcionesAreaBase), [opcionesAreaBase]);
   const eventosDelMes = useMemo(
@@ -187,19 +193,6 @@ function PanelCalendario({ bd, hoy, filtros, setFiltros, alCargar }) {
         : [],
     [bd, filtros.area, mes.rango],
   );
-  const items = useMemo(
-    () => {
-      if (!bd) return [];
-      const todos = itemsCalendario(
-        bd,
-        { seguimientos: false, eventos: true, mesas: false, vencimientos: false },
-        mes.rango[0],
-        mes.rango[1],
-      );
-      return filtros.area ? todos.filter((item) => item.area === filtros.area) : todos;
-    },
-    [bd, filtros.area, mes.rango],
-  );
 
   const proximos = useMemo(
     () => (bd ? selEventos(bd, { area: filtros.area }).filter((e) => diasHasta(e.fecha, hoy) >= 0).slice(0, 8) : []),
@@ -208,7 +201,7 @@ function PanelCalendario({ bd, hoy, filtros, setFiltros, alCargar }) {
   const conPreparacionPendiente = proximos.filter((evento) =>
     evento.requerimientos.total === 0 || evento.requerimientos.pendientes > 0,
   );
-  const presentarItem = (item) => identidadArea(item.area, opcionesArea);
+  const identidadDe = (evento) => identidadArea(evento.area_organizadora, opcionesArea);
 
   // Sale exactamente lo que se está mirando: el mes visible y el filtro de área.
   function descargarCalendario() {
@@ -216,7 +209,7 @@ function PanelCalendario({ bd, hoy, filtros, setFiltros, alCargar }) {
       armarHtmlCalendario({
         anio: mes.anio,
         mes: mes.mes,
-        eventos: eventosDelMes.map((e) => ({ ...e, identidad: identidadArea(e.area_organizadora, opcionesArea) })),
+        eventos: eventosDelMes.map((e) => ({ ...e, identidad: identidadDe(e) })),
         hoy,
         filtroArea: filtros.area ? identidadArea(filtros.area, opcionesArea).nombreArea : '',
       }),
@@ -225,128 +218,59 @@ function PanelCalendario({ bd, hoy, filtros, setFiltros, alCargar }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="no-imprimir flex flex-wrap items-end justify-between gap-3 rounded-card border border-borde bg-card px-4 py-3">
-        <div className="min-w-52">
-          <label htmlFor="filtro-area-calendario" className="mb-1 block text-[11px] font-medium text-gris">
-            Área organizadora
-          </label>
-          <select
-            id="filtro-area-calendario"
-            className="campo-base py-1.5 text-xs"
-            value={filtros.area}
-            onChange={(evento) => setFiltros({ area: evento.target.value })}
-          >
-            <option value="">Todas las áreas</option>
-            {opcionesArea.map((opcion) => <option key={opcion.valor} value={opcion.valor}>{opcion.titulo}</option>)}
-          </select>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-xs text-gris">
-            <strong className="text-tinta">{conPreparacionPendiente.length}</strong> próximos requieren atención
-          </p>
-          <Boton
-            tamanio="sm"
-            icono={Download}
-            onClick={descargarCalendario}
-            title="Calendario del mes visible en una hoja A4 apaisada. En el diálogo, elegí «Guardar como PDF»."
-          >
-            Descargar PDF
-          </Boton>
-        </div>
-      </div>
+      {conPreparacionPendiente.length > 0 && (
+        <Aviso tono="alerta" titulo="Preparación pendiente">
+          <strong>{conPreparacionPendiente.length} de los próximos eventos</strong>{' '}
+          {conPreparacionPendiente.length === 1 ? 'necesita' : 'necesitan'} completar o confirmar requerimientos.{' '}
+          <button type="button" className="font-medium underline" onClick={() => setFiltros({ tab: 'checklist' })}>
+            Revisar checklist
+          </button>
+        </Aviso>
+      )}
 
-      <LeyendaAreas opciones={opcionesArea} />
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <Tarjeta
-          titulo="Calendario de eventos"
-          descripcion={`${eventosDelMes.length} evento${eventosDelMes.length === 1 ? '' : 's'} en el mes`}
-        >
-          <Calendario
-            anio={mes.anio}
-            mes={mes.mes}
-            items={items}
-            hoy={hoy}
-            alMover={mes.mover}
-            alVolverAHoy={mes.volverAHoy}
-            presentarItem={presentarItem}
-          />
-        </Tarjeta>
-
-        <div className="flex flex-col gap-4">
-          <Tarjeta
-            titulo="Próximos eventos"
-            descripcion="Ordenados por cercanía"
-            acciones={
-              <Boton tamanio="sm" variante="fantasma" icono={ArrowRight} onClick={() => setFiltros({ tab: 'lista' })}>
-                Ver lista
-              </Boton>
-            }
-            sinPadding
-          >
-            {proximos.length === 0 ? (
-              <Vacio
-                compacto
-                icono={CalendarDays}
-                titulo="Sin eventos próximos"
-                accion={{ texto: 'Cargar evento', icono: Plus, alHacerClic: alCargar }}
-              />
-            ) : (
-              <ul className="divide-y divide-borde/60">
-                {proximos.map((e) => {
-                  const identidad = identidadArea(e.area_organizadora, opcionesArea);
-                  return (
-                    <li key={e.id}>
-                      <button
-                        type="button"
-                        className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-paper"
-                        onClick={() => setFiltros({ tab: 'checklist', evento: e.id })}
-                        aria-label={`Abrir ${e.nombre}, ${identidad.nombreArea}`}
-                      >
-                        <div className="w-12 shrink-0 rounded-chip bg-acento-suave py-1 text-center">
-                          <p className="tabular text-sm font-semibold leading-none text-acento-fuerte">{e.fecha.slice(8, 10)}</p>
-                          <p className="text-[10px] uppercase text-acento">{MES_CORTO[Number(e.fecha.slice(5, 7)) - 1]}</p>
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium leading-tight text-tinta">{e.nombre}</p>
-                          <div className="mt-1 flex min-w-0 items-center gap-1.5">
-                            <Chip tono={identidad.tono}>{identidad.sigla}</Chip>
-                            <span className="truncate text-[11px] text-tenue">{e.lugar || 'Lugar sin cargar'}</span>
-                          </div>
-                        </div>
-                        <PreparacionEvento requerimientos={e.requerimientos} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Tarjeta>
-
-          {conPreparacionPendiente.length > 0 && (
-            <Aviso tono="alerta" titulo="Preparación pendiente">
-              <strong>{conPreparacionPendiente.length} evento{conPreparacionPendiente.length === 1 ? '' : 's'}</strong>{' '}
-              {conPreparacionPendiente.length === 1 ? 'necesita' : 'necesitan'} completar o confirmar requerimientos.{' '}
-              <button type="button" className="font-medium underline" onClick={() => setFiltros({ tab: 'checklist' })}>
-                Revisar checklist
-              </button>
-            </Aviso>
-          )}
-        </div>
-      </div>
+      <CalendarioEventos
+        anio={mes.anio}
+        mes={mes.mes}
+        eventos={eventosDelMes}
+        proximos={proximos}
+        hoy={hoy}
+        diaElegido={diaElegido}
+        alElegirDia={setDiaElegido}
+        alMover={mes.mover}
+        alVolverAHoy={() => {
+          mes.volverAHoy();
+          setDiaElegido('');
+        }}
+        alAbrir={(id) => setFiltros({ tab: 'checklist', evento: id })}
+        identidadDe={identidadDe}
+        detalle={(id) => requerimientosDe(bd, id)}
+        herramientas={
+          <>
+            <label htmlFor="filtro-area-calendario" className="text-[12.5px] text-tenue">
+              Área organizadora
+            </label>
+            <select
+              id="filtro-area-calendario"
+              className="campo-base h-8! w-56! rounded-none! py-0! text-[13px]!"
+              value={filtros.area}
+              onChange={(evento) => setFiltros({ area: evento.target.value })}
+            >
+              <option value="">Todas las áreas</option>
+              {opcionesArea.map((opcion) => <option key={opcion.valor} value={opcion.valor}>{opcion.titulo}</option>)}
+            </select>
+            <Boton
+              tamanio="sm"
+              icono={Download}
+              onClick={descargarCalendario}
+              className="h-8 rounded-none"
+              title="Calendario del mes visible en una hoja A4 apaisada. En el diálogo, elegí «Guardar como PDF»."
+            >
+              Descargar PDF
+            </Boton>
+          </>
+        }
+      />
     </div>
-  );
-}
-
-function PreparacionEvento({ requerimientos }) {
-  if (!requerimientos.total) {
-    return <span className="shrink-0 text-right text-[10px] font-medium text-proximo-texto">Sin cargar</span>;
-  }
-  return (
-    <span className="tabular shrink-0 text-right text-[10px] text-gris">
-      <strong className="block text-xs text-tinta">{requerimientos.confirmados}/{requerimientos.total}</strong>
-      confirmados
-    </span>
   );
 }
 

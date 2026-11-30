@@ -27,6 +27,21 @@ que el otro no puede deducir leyendo el repo.
 
 ## 1. Dónde está parado el portal
 
+### Eventos: calendario «estilo oficina» (30/11)
+
+La vista Calendario de Eventos pasó a una grilla sobria tipo Outlook
+(`src/modulos/eventos/CalendarioEventos.jsx`, lógica en `grillaMes.js`),
+aprobada por JP sobre un boceto el 30/11:
+
+- Cada día es un botón: abre su agenda en el panel derecho (lugar, área, tipo,
+  estado y requerimientos). Sin día elegido, el panel muestra los próximos
+  eventos, que es lo que había antes en esa columna.
+- Barra lisa = confirmado, rayada = previsto (como «tentativo» en Outlook).
+- El «Descargar PDF» de abajo quedó en la barra del calendario, junto al filtro.
+- **No se tocó `componentes/Calendario.jsx`**: lo siguen usando Inicio y
+  Seguimiento con su estilo de siempre. Si se quiere el mismo estilo ahí, es
+  una decisión aparte.
+
 ### Eventos: «Descargar PDF» del calendario (30/11)
 
 Botón en la barra del calendario de Eventos. Arma el mes visible (respeta el
