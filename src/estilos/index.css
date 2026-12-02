@@ -587,8 +587,8 @@ path.bacheo-atenuado {
   fill-opacity: 0.05;
 }
 
-/* Reclamos de bacheo: pines azules, en el mapa y en la leyenda. Lleno = tiene
-   trabajo; hueco = no tiene. */
+/* Reclamos de bacheo: pines, en el mapa y en la leyenda. Azul y más grande =
+   tiene trabajo; gris y más chico = no tiene. */
 .bacheo-reclamo {
   background: none;
   border: 0;
@@ -598,7 +598,7 @@ path.bacheo-atenuado {
   overflow: visible;
 }
 .bacheo-reclamo path {
-  fill: var(--color-acento);
+  fill: var(--color-sindato);
   stroke: var(--color-card);
   stroke-width: 1.5;
 }
@@ -606,14 +606,6 @@ path.bacheo-atenuado {
   fill: var(--color-card);
 }
 .bacheo-reclamo-con_trabajo path {
-  fill: var(--color-superior);
-}
-.bacheo-reclamo-sin_trabajo path {
-  fill: var(--color-card);
-  stroke: var(--color-acento);
-  stroke-width: 2.5;
-}
-.bacheo-reclamo-sin_trabajo circle {
   fill: var(--color-acento);
 }
 
