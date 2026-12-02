@@ -20,7 +20,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Construction, MapPinOff, MapPinned, Ruler, Upload } from 'lucide-react';
 import { EncabezadoPagina, Pagina } from '../../componentes/Layout.jsx';
 import { Aviso, Boton, BotonAlternable, Metrica, Vacio } from '../../componentes/Basicos.jsx';
-import { MapaLeaflet } from '../../componentes/MapaLeaflet.jsx';
+import { MapaLeaflet, TRAZO_PIN } from '../../componentes/MapaLeaflet.jsx';
 import { puedeEscribir, useRol } from '../../estado/sesion.js';
 import { hoyISO } from '../../datos/tiempo.js';
 import { bacheoDisponible, listarSemanas, reclamosDelSheet, trabajosDeSemana } from '../../datos/supabaseBacheo.js';
@@ -382,7 +382,7 @@ export default function Bacheo() {
                     activo={verReclamos}
                     onClick={() => setVerReclamos(!verReclamos)}
                   >
-                    <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full bg-tinta" />
+                    <MuestraPin estado="con_trabajo" />
                     Reclamos
                   </BotonAlternable>
                 )}
@@ -474,10 +474,6 @@ function ResumenReclamos({ cruzados, esSemana }) {
   const delSheet = cruzados.filter((x) => x.fuente === 'sheet');
   const soloMyMaps = cruzados.length - delSheet.length;
   const enlace = enlaceMyMaps();
-  const muestras = {
-    con_trabajo: 'h-2.5 w-2.5 bg-tinta',
-    sin_trabajo: 'h-2 w-2 bg-sindato',
-  };
   const sinTrabajo = esSemana ? 'sin trabajo esta semana' : 'sin trabajo en el período';
   return (
     <div className="flex flex-col gap-1 text-xs text-gris">
@@ -497,7 +493,7 @@ function ResumenReclamos({ cruzados, esSemana }) {
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {Object.keys(ESTADOS_RECLAMO).map((e) => (
           <span key={e} className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className={`inline-block rounded-full ${muestras[e]}`} />
+            <MuestraPin estado={e} />
             <span>
               <strong className="font-semibold text-tinta">{r[e]}</strong>{' '}
               {e === 'sin_trabajo' ? sinTrabajo : ESTADOS_RECLAMO[e].toLowerCase()}
@@ -553,6 +549,18 @@ function ReclamosAlcanzados({ cruzados, trabajos, alElegir }) {
         })}
       </ul>
     </details>
+  );
+}
+
+/** El pin del mapa, en chico, para la leyenda y el botón. */
+function MuestraPin({ estado }) {
+  return (
+    <span aria-hidden="true" className={`bacheo-reclamo bacheo-reclamo-${estado} inline-block`}>
+      <svg width="12" height="16" viewBox="0 0 24 32">
+        <path d={TRAZO_PIN} />
+        <circle cx="12" cy="12" r="4" />
+      </svg>
+    </span>
   );
 }
 

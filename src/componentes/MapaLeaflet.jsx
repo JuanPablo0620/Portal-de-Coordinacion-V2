@@ -68,6 +68,22 @@ function textoTooltip(texto) {
   return nodo;
 }
 
+/** Silueta del pin, con la punta en (12, 31). La comparten el mapa y las leyendas. */
+export const TRAZO_PIN = 'M12 1C5.9 1 1 5.9 1 12c0 7.6 11 19 11 19s11-11.4 11-19C23 5.9 18.1 1 12 1z';
+
+/* Pin dibujado acá (`divIcon`), no el `Marker` con imagen: ese es el que se
+   rompe al empaquetar. El alto es el de la forma y la punta cae en el punto. */
+function iconoPin(L, alto, clase) {
+  const ancho = Math.round((alto * 24) / 32);
+  return L.divIcon({
+    className: clase,
+    iconSize: [ancho, alto],
+    iconAnchor: [ancho / 2, (alto * 31) / 32],
+    tooltipAnchor: [0, -alto],
+    html: `<svg width="${ancho}" height="${alto}" viewBox="0 0 24 32" aria-hidden="true"><path d="${TRAZO_PIN}"/><circle cx="12" cy="12" r="4"/></svg>`,
+  });
+}
+
 function crearCapaBase(L, cual, maplibreGL) {
   if (cual === 'municipal') {
     // La capa oficial del municipio. Es el respaldo natural si el servicio de
@@ -99,9 +115,10 @@ function crearCapaBase(L, cual, maplibreGL) {
 }
 
 /**
- * @param {object[]} formas  `{ id, tipo: 'linea'|'punto'|'poligono'|'mascara', puntos, clase, titulo }`
+ * @param {object[]} formas  `{ id, tipo: 'linea'|'punto'|'pin'|'poligono'|'mascara', puntos, clase, titulo }`
  *   — `mascara` recibe anillos cerrados y pinta todo lo que queda AFUERA de ellos.
  *   — `poligono` recibe anillos cerrados y pinta lo que queda ADENTRO.
+ *   — `pin` es un `punto` dibujado como marcador; `alto` en píxeles (26 si no se da).
  *   — `puntos` es un array de polilíneas para `linea` y un `{lat,lng}` para `punto`.
  *   Opcionales: `grosor` (ancho del trazo), `radio` (de un punto; 8 si no se da), `interactiva: false` (no responde al
  *   clic) y `mostrarPuntas: false` (sin los círculos de los extremos).
@@ -282,8 +299,9 @@ export function MapaLeaflet({
     () =>
       formas
         .map((f) => {
-          const primero = f.tipo === 'punto' ? f.puntos : f.puntos?.[0]?.[0];
-          const cuantos = f.tipo === 'punto' ? 1 : (f.puntos ?? []).reduce((n, l) => n + l.length, 0);
+          const unico = f.tipo === 'punto' || f.tipo === 'pin';
+          const primero = unico ? f.puntos : f.puntos?.[0]?.[0];
+          const cuantos = unico ? 1 : (f.puntos ?? []).reduce((n, l) => n + l.length, 0);
           return `${f.id}|${f.clase}|${f.grosor ?? ''}|${cuantos}|${primero?.lat ?? ''}`;
         })
         .join(','),
@@ -314,6 +332,18 @@ export function MapaLeaflet({
       } else if (forma.tipo === 'punto') {
         const radio = forma.radio ?? 8;
         if (forma.puntos) capas.push(L.circleMarker(forma.puntos, { radius: seleccion ? radio + 3 : radio, className: clase }));
+      } else if (forma.tipo === 'pin') {
+        // Sin foco de teclado: son cientos. Quien los use con teclado los
+        // recorre en la lista de la pantalla, como el resto del mapa.
+        if (forma.puntos) {
+          capas.push(
+            L.marker(forma.puntos, {
+              icon: iconoPin(L, forma.alto ?? 26, clase),
+              keyboard: false,
+              zIndexOffset: forma.encima ? 1000 : 0,
+            }),
+          );
+        }
       } else if (forma.tipo === 'poligono') {
         // Un área entera (los cuadrantes de bacheo): relleno tenue y borde pleno,
         // para que las calles de abajo se sigan leyendo.

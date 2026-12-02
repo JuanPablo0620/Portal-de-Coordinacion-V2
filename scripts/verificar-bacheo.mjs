@@ -158,13 +158,13 @@ try {
     const resumen = pagina.getByText(/reclamos? en \d+ puntos?:/);
     await resumen.waitFor({ timeout: 30000 });
     console.log(`  ${(await resumen.locator('xpath=..').innerText()).replace(/\s+/g, ' ')}`);
-    assert.ok(await pagina.locator('path.bacheo-reclamo').count(), 'la capa de reclamos se dibuja');
+    assert.ok(await pagina.locator('.leaflet-marker-icon.bacheo-reclamo').count(), 'la capa de reclamos se dibuja');
     const alcanzados = pagina.getByText('Reclamos con trabajo a 200 m o menos');
     if (await alcanzados.count()) await alcanzados.click();
     await pagina.waitForTimeout(400);
     await pagina.screenshot({ path: join(capturas, 'bacheo-reclamos.png'), fullPage: true });
     await pagina.getByRole('button', { name: 'Reclamos', exact: true }).click();
-    assert.equal(await pagina.locator('path.bacheo-reclamo').count(), 0, 'el botón oculta la capa');
+    assert.equal(await pagina.locator('.leaflet-marker-icon.bacheo-reclamo').count(), 0, 'el botón oculta la capa');
     await pagina.getByRole('button', { name: 'Reclamos', exact: true }).click();
   } else if (loadEnv('production', process.cwd(), 'VITE_').VITE_MYMAPS_RECLAMOS_BACHEO) {
     await pagina.getByText('No se pudieron leer los reclamos del My Maps').waitFor();
