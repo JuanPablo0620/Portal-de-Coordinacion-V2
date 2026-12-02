@@ -21,7 +21,7 @@
  * qué proyectos terminó vinculada alguna fila de la carga.
  */
 import { useMemo, useState } from 'react';
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Check, FileText, Plus, Trash2 } from 'lucide-react';
 import { Aviso, Boton, Chip, Semaforo, Tarjeta } from '../../componentes/Basicos.jsx';
 import { CampoFecha, CampoHora, CampoSelect, CampoTexto, GrillaCampos } from '../../componentes/Campo.jsx';
 import { SelectorUnidad } from '../../componentes/SelectorUnidad.jsx';
@@ -32,6 +32,7 @@ import { sumarDias } from '../../datos/tiempo.js';
 import { UMBRALES } from '../../datos/catalogos.js';
 import { useOpciones } from '../../utilidades/catalogos.js';
 import { acciones, useBD } from '../../estado/tienda.js';
+import { descargarArchivo, generarActaDocx, urlBorradorGmail } from '../../utilidades/actaDocx.js';
 
 const nuevaClave = () => Math.random().toString(36).slice(2);
 
@@ -62,6 +63,7 @@ const filaTextoVacia = () => ({ clave: nuevaClave(), descripcion: '', id_proyect
 export function CargarSeguimiento({ alTerminar }) {
   const hoy = hoyISO();
   const opcionesArea = useOpciones('areas');
+  const bd = useBD();
 
   const [area, setArea] = useState('');
   const [fecha, setFecha] = useState(hoy);
@@ -95,7 +97,19 @@ export function CargarSeguimiento({ alTerminar }) {
     return '';
   }
 
-  async function guardar() {
+  /**
+   * `conActa`: además de guardar, descarga el acta de compromisos (.docx) y abre
+   * un borrador en Gmail para mandarla a quienes asistieron. El archivo se arma
+   * ANTES de guardar: si falla la generación no queda un seguimiento guardado a
+   * medias, y el que carga puede reintentar o usar el botón común. La descarga y
+   * el mail, en cambio, van después de guardar, para no entregar un acta de algo
+   * que no se registró.
+   *
+   * La pestaña de Gmail se abre en el MISMO clic, antes de los `await`: los
+   * navegadores bloquean `window.open` si llega después de trabajo asíncrono, y
+   * guardar tarda. Se abre en blanco y se redirige cuando el borrador está listo.
+   */
+  async function guardar({ conActa = false } = {}) {
     const problema = validar();
     if (problema) {
       setError(problema);
@@ -103,7 +117,10 @@ export function CargarSeguimiento({ alTerminar }) {
     }
     setError('');
     setGuardando(true);
+    const pestanaMail = conActa ? window.open('', '_blank') : null;
     try {
+      const acta = conActa ? await generarActaDocx(bd, { area, fecha, compromisos }) : null;
+
       const avancesAGuardar = avances.filter((a) => a.descripcion.trim());
       // El número de avance viaja en la misma fila que la nota de texto,
       // pero es independiente de ella: una fila puede traer sólo el número,
@@ -165,8 +182,15 @@ export function CargarSeguimiento({ alTerminar }) {
         }
       });
 
+      if (acta) {
+        descargarArchivo(acta.blob, acta.nombre);
+        const urlMail = urlBorradorGmail(acta.mail);
+        if (pestanaMail) pestanaMail.location.href = urlMail;
+        else window.open(urlMail, '_blank');
+      }
       alTerminar?.();
     } catch (err) {
+      pestanaMail?.close();
       setError(`No se pudo guardar el seguimiento: ${err.message}`);
     } finally {
       setGuardando(false);
@@ -238,9 +262,19 @@ export function CargarSeguimiento({ alTerminar }) {
           <span className="mr-auto text-xs text-tenue">
             Se va a registrar el seguimiento, crear{' '}
             {compromisos.filter((c) => c.descripcion.trim()).length} compromiso(s) y actualizar el avance de{' '}
-            {avances.filter((a) => a.id_proyecto && a.avance !== '').length} proyecto(s).
+            {avances.filter((a) => a.id_proyecto && a.avance !== '').length} proyecto(s).{' '}
+            «Guardar y preparar mail» además descarga el acta y abre un borrador en Gmail: adjuntá el archivo descargado.
           </span>
-          <Boton variante="primario" icono={Check} onClick={guardar} disabled={guardando}>
+          <Boton
+            variante="secundario"
+            icono={FileText}
+            onClick={() => guardar({ conActa: true })}
+            disabled={guardando || !compromisos.some((c) => c.descripcion.trim())}
+            title="Guarda el seguimiento, descarga el acta en Word y abre un borrador en Gmail"
+          >
+            Guardar y preparar mail
+          </Boton>
+          <Boton variante="primario" icono={Check} onClick={() => guardar()} disabled={guardando}>
             Guardar seguimiento
           </Boton>
         </div>

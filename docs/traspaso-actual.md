@@ -19,13 +19,38 @@ que el otro no puede deducir leyendo el repo.
 
 ---
 
-**Última actualización:** 30/11/2026 · Claude, por pedido de JP
+**Última actualización:** 02/12/2026 · Claude, por pedido de JP
 **Traspasos que continúa:** `traspaso-07-09-autenticacion.md` (Tomás),
 `traspaso-04-09-supabase-en-vivo.md` (JP)
 
 ---
 
 ## 1. Dónde está parado el portal
+
+### Seguimiento: acta de compromisos y borrador de mail (02/12, rama `feat/acta-compromisos`, sin mergear)
+
+En Cargar nuevo seguimiento hay un botón nuevo, **«Guardar y preparar mail»**:
+guarda como siempre, descarga el acta de compromisos en Word y abre un borrador
+en Gmail con los compromisos numerados. Reemplaza el acta que hoy se arma a mano
+en Docs y se manda a los asistentes (carpeta `01. Compromisos` de cada área).
+
+Lo que no se deduce del diff:
+
+1. **El Word no se arma desde cero.** `src/assets/base-acta.docx` es un acta real
+   del Drive con el cuerpo vaciado y un marcador `@@CUERPO@@`. Trae Montserrat
+   incrustada y el membrete. Para cambiar membrete o tipografía hay que rehacer
+   la base desde un acta nueva, no tocar el código. Dependencia nueva: `jszip`.
+2. **Sin «Tema».** Las actas del Drive escriben `Tema | acción`; el portal no
+   tiene ese campo y se decidió no agregarlo todavía (toca el esquema de
+   Supabase). Si se retoma, el candidato es el nombre del proyecto vinculado.
+3. **El mail no sale del portal.** Gmail no acepta adjuntos por URL: el acta se
+   descarga y se adjunta a mano. El destinatario queda vacío porque
+   `participantes` guarda nombres, no mails.
+4. **La pestaña de Gmail se abre en el mismo clic**, antes de los `await`, para
+   que el navegador no la bloquee. No se probó todavía en un navegador real.
+
+Pendiente: que JP abra una muestra en Word y pruebe el botón con un seguimiento
+de prueba. Una segunda etapa posible es una skill que suba el acta al Drive.
 
 ### Eventos: calendario «estilo oficina» (30/11)
 
