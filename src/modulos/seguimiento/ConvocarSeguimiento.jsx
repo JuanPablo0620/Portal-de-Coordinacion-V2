@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ExternalLink, FileCheck, FilePlus, Mail } from 'lucide-react';
+import { ExternalLink, FileCheck, Mail } from 'lucide-react';
 import { Aviso, Boton } from '../../componentes/Basicos.jsx';
 import { Modal } from '../../componentes/Modal.jsx';
 import { VistaPreviaMail } from '../../componentes/VistaPreviaMail.jsx';
@@ -199,11 +199,15 @@ export function ConvocarSeguimiento({ alCerrar, seguimiento = null, tipo = 'conv
     ejecutar(esCompromisos ? 'Preparando el PDF de compromisos…' : 'Preparando PDF y presentación…', async () => {
       if (!eventoId || !datos.area.trim()) throw new Error('Elegí la reunión y completá la secretaría.');
       if (!esCompromisos && !datos.lugar.trim()) throw new Error('Completá el lugar de la reunión.');
-      if (!seleccion.compromiso) throw new Error(`Elegí el documento de compromisos de ${esCompromisos ? 'esta' : 'la última'} reunión.`);
+      // Sin documento en Drive pero con los compromisos cargados en el portal, el
+      // acta se crea acá mismo: es lo que evita escribirla a mano en Docs.
+      const crear = esCompromisos && !seleccion.compromiso && puedeCrearActa;
+      if (!seleccion.compromiso && !crear) throw new Error(`Elegí el documento de compromisos de ${esCompromisos ? 'esta' : 'la última'} reunión.`);
       // La lista ya sale de la carpeta Compromisos: no se exige la palabra en el
       // nombre, porque los documentos se llaman «05. Seguimiento Seguridad 16/09».
-      const documento = materiales.compromisos.find((a) => a.id === seleccion.compromiso);
+      const documento = crear ? await crearActaDesdePortal() : materiales.compromisos.find((a) => a.id === seleccion.compromiso);
       if (!documento) throw new Error('Elegí un documento de compromisos.');
+      if (!activo.current) return;
       const fechaDocumento = fechaDelArchivo(documento, datos.fecha.slice(0, 4));
       if (esCompromisos) {
         if (fechaDocumento && fechaDocumento !== datos.fecha) throw new Error(`Los compromisos deben ser de la reunión del ${fechaCorta(datos.fecha)}.`);
@@ -239,28 +243,26 @@ export function ConvocarSeguimiento({ alCerrar, seguimiento = null, tipo = 'conv
   /**
    * Si el acta de esa reunión todavía no está en Drive, se arma con los
    * compromisos que ya se cargaron en el portal y se sube a la carpeta
-   * Compromisos con el nombre de las actas a mano. Después sigue el circuito de
-   * siempre: queda seleccionada y «Preparar envío» la convierte a PDF.
+   * Compromisos como Google Doc, con el nombre de las actas a mano. Queda en la
+   * lista y elegida; quien prepara el envío puede abrirla y editarla.
    */
-  function crearActaDesdePortal() {
-    ejecutar('Creando el acta en Drive…', async () => {
-      const { area, compromisos } = compromisosParaActa(bd, { area: datos.area, fecha: datos.fecha });
-      if (!compromisos.length) throw new Error('No hay compromisos cargados en el portal para esta reunión.');
-      try {
-        const acta = await generarActaDocx(bd, { area, fecha: datos.fecha, compromisos });
-        const bytes = new Uint8Array(await acta.blob.arrayBuffer());
-        const creada = await conexion.current.crearActa(materiales, nombreActaDrive(area, datos.fecha), bytes, datos.fecha);
-        if (!activo.current) return;
-        invalidar();
+  async function crearActaDesdePortal() {
+    const { area, compromisos } = compromisosParaActa(bd, { area: datos.area, fecha: datos.fecha });
+    try {
+      const acta = await generarActaDocx(bd, { area, fecha: datos.fecha, compromisos });
+      const bytes = new Uint8Array(await acta.blob.arrayBuffer());
+      const creada = await conexion.current.crearActa(materiales, nombreActaDrive(area, datos.fecha), bytes, datos.fecha);
+      if (activo.current) {
         setMateriales((m) => ({ ...m, compromisos: [...m.compromisos, creada] }));
         setSeleccion((s) => ({ ...s, compromiso: creada.id }));
-      } catch (e) {
-        // Alguien la subió mientras tanto: se refresca la lista para que quede elegida.
-        const elegida = carpetas.find((c) => c.id === carpeta);
-        if (/^Ya hay/.test(e.message) && elegida) await leerMateriales(elegida);
-        throw e;
       }
-    });
+      return creada;
+    } catch (e) {
+      // Alguien la subió mientras tanto: se refresca la lista para que quede elegida.
+      const elegida = carpetas.find((c) => c.id === carpeta);
+      if (/^Ya hay/.test(e.message) && elegida) await leerMateriales(elegida);
+      throw e;
+    }
   }
 
   function guardarBorrador() {
@@ -286,6 +288,7 @@ export function ConvocarSeguimiento({ alCerrar, seguimiento = null, tipo = 'conv
 
   const delPortal = esCompromisos && materiales && datos.fecha ? compromisosParaActa(bd, { area: datos.area, fecha: datos.fecha }) : null;
   const actaEnDrive = Boolean(materiales && datos.fecha && materiales.compromisos.some((a) => fechaDelArchivo(a, datos.fecha.slice(0, 4)) === datos.fecha));
+  const puedeCrearActa = !actaEnDrive && Boolean(delPortal?.compromisos.length);
   const bloqueado = Boolean(ocupado || incierto || borrador);
   const opciones = (archivos) => archivos.map((a) => ({ valor: a.id, titulo: a.name }));
   const cerrar = () => { if (!operando.current) alCerrar(); };
@@ -362,10 +365,10 @@ export function ConvocarSeguimiento({ alCerrar, seguimiento = null, tipo = 'conv
               <CampoSelect etiqueta="Compromisos de esta reunión" value={seleccion.compromiso} opciones={opciones(materiales.compromisos)}
                 onChange={(e) => { invalidar(); setSeleccion((s) => ({ ...s, compromiso: e.target.value })); }} />
               <p className="text-xs text-gris">Se propone el documento con la fecha de la reunión en el nombre. Si todavía no está en Drive, subilo y volvé a buscar carpetas.</p>
-              {!actaEnDrive && delPortal?.compromisos.length > 0 && <div className="flex flex-col gap-2 rounded-chip border border-borde p-3">
-                <p className="text-sm text-gris">No hay un documento de compromisos del {fechaCorta(datos.fecha)} en Drive, pero el portal tiene {delPortal.compromisos.length} compromiso{delPortal.compromisos.length === 1 ? '' : 's'} cargado{delPortal.compromisos.length === 1 ? '' : 's'} de ese seguimiento.</p>
-                <Boton className="min-h-11 self-start" icono={FilePlus} onClick={crearActaDesdePortal}>Crear el acta desde el portal</Boton>
-              </div>}
+              {puedeCrearActa && <Aviso tono="info">
+                No hay un documento de compromisos del {fechaCorta(datos.fecha)} en Drive, pero el portal tiene {delPortal.compromisos.length} compromiso{delPortal.compromisos.length === 1 ? '' : 's'} cargado{delPortal.compromisos.length === 1 ? '' : 's'} de ese seguimiento.
+                {' '}Al tocar «Preparar envío» se crea en Drive como Google Doc, para que puedas revisarlo y editarlo antes de mandarlo.
+              </Aviso>}
               {!actaEnDrive && delPortal && !delPortal.compromisos.length && <p className="text-xs text-gris">En el portal no hay compromisos cargados del seguimiento del {fechaCorta(datos.fecha)} de esta secretaría, así que no se puede crear el acta desde acá.</p>}
               <Boton className="min-h-11 self-start" icono={FileCheck} onClick={prepararMateriales}>Preparar envío</Boton>
             </>}
@@ -387,6 +390,12 @@ export function ConvocarSeguimiento({ alCerrar, seguimiento = null, tipo = 'conv
             <legend ref={revision} tabIndex={-1} className="mb-3 text-sm font-semibold text-tinta">3. Revisar el borrador</legend>
             <p className="text-sm text-gris">{datos.area} · {fechaCorta(datos.fecha)} · {datos.hora} hs{esCompromisos ? '' : ` · ${datos.lugar}`}</p>
             <Boton className="self-start" onClick={invalidar}>Editar reunión o materiales</Boton>
+            {esCompromisos && adjuntos.documento?.webViewLink && <div className="flex flex-col gap-1 rounded-chip border border-borde p-3 text-sm">
+              <a href={adjuntos.documento.webViewLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start font-medium text-acento underline">
+                Editar el acta en Google Docs <ExternalLink size={14} aria-hidden="true" />
+              </a>
+              <p className="text-xs text-gris">Si la editás, volvé acá, tocá «Editar reunión o materiales» y «Preparar envío» otra vez: el PDF se genera de nuevo con tus cambios.</p>
+            </div>}
             <CampoArea etiqueta="Destinatarios de Calendar" requerido filas={2} value={datos.destinatarios} onChange={cambiar('destinatarios')} />
             <CampoTexto etiqueta="Asunto" requerido value={datos.asunto} onChange={cambiar('asunto')} />
             <CampoArea etiqueta="Mensaje" requerido filas={esCompromisos ? 8 : 12} value={datos.mensaje} onChange={cambiar('mensaje')}

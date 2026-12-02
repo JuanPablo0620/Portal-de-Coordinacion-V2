@@ -34,12 +34,15 @@ portal, en dos lugares:
 
 1. **«Guardar y descargar acta»** en Cargar nuevo seguimiento: guarda como
    siempre y baja el .docx, para revisarlo o compartirlo.
-2. **«Crear el acta desde el portal»** dentro de «Enviar compromisos»: aparece si
+2. **«Preparar envío»** dentro de «Enviar compromisos» crea el acta si hace falta: si
    en la carpeta Compromisos de la secretaría NO hay un documento con la fecha de
    la reunión y el portal tiene un seguimiento realizado de esa área y fecha con
-   compromisos. Sube el .docx a esa carpeta (nombre `Compromisos <Área> dd/mm.docx`)
-   y lo deja elegido; después «Preparar envío» sigue igual que siempre (PDF,
-   destinatarios del Calendar, firma, borrador de Gmail).
+   compromisos, lo crea como **Google Doc** (nombre `Compromisos <Área> dd/mm`, sin
+   extensión, como las que se escriben a mano), lo deja elegido y sigue con el PDF,
+   los destinatarios del Calendar, la firma y el borrador de Gmail. En la revisión
+   hay un enlace «Editar el acta en Google Docs»: para que el PDF tome los cambios
+   se vuelve con «Editar reunión o materiales» y se toca «Preparar envío» otra vez
+   (no crea una segunda acta: la que ya está en la lista queda elegida).
 
 Lo que no se deduce del diff:
 
@@ -50,7 +53,7 @@ Lo que no se deduce del diff:
    del Drive con el cuerpo vaciado y un marcador `@@CUERPO@@`. Trae Montserrat
    incrustada y el membrete. Para cambiar membrete o tipografía hay que rehacer
    la base desde un acta nueva, no tocar el código. Dependencia: `jszip`.
-3. **`crearActa` no duplica.** Reconsulta la carpeta antes de escribir y se niega si
+3. **`crearActa` convierte y no duplica.** Manda el .docx pero pide `mimeType` de Google Docs en los metadatos, y Drive lo importa. Además reconsulta la carpeta antes de escribir y se niega si
    ya hay un documento de esa fecha (dos actas del mismo día harían que
    `compromisoDeLaReunion` no pueda proponer ninguna).
 4. **Sin «Tema».** Las actas del Drive escriben `Tema | acción`; el portal no
@@ -60,15 +63,17 @@ Lo que no se deduce del diff:
 6. **Cómo se elige el seguimiento del portal:** por área (comparada sin el prefijo
    «Secretaría de», sin tildes, y aceptando que una sea el comienzo de la otra) y
    por fecha EXACTA de la reunión del Calendar. Si el seguimiento se cargó en el
-   portal con otra fecha, el botón no aparece y el modal lo avisa.
+   portal con otra fecha, no se crea nada: el modal avisa que no hay compromisos de esa
+   reunión y «Preparar envío» pide elegir un documento de Drive.
 
 Prueba: `node scripts/verificar-acta-drive.mjs` corre el flujo en Chrome con
-Google, Supabase y sesión ficticios (reunión → carpeta → «Crear el acta desde el
-portal» → decodifica el .docx subido y verifica contenido, Montserrat y membrete →
-PDF → borrador de Gmail). Pasa.
+Google, Supabase y sesión ficticios (reunión → carpeta → «Preparar envío» crea el
+Doc → decodifica el .docx subido y verifica contenido, Montserrat y membrete →
+enlace de edición → PDF → volver a preparar sin duplicar → borrador de Gmail). Pasa.
 
 Pendiente: probarlo UNA vez con Google real —lo ficticio no reemplaza que Drive
-acepte la subida con los permisos de verdad—. Con un seguimiento de prueba, y
+acepte la subida con los permisos de verdad, ni muestra cómo queda el Doc
+convertido (si se pierde algo de formato: tipografía, viñetas, membrete)—. Con un seguimiento de prueba, y
 borrando después el acta de la carpeta Compromisos.
 
 ### Eventos: calendario «estilo oficina» (30/11)

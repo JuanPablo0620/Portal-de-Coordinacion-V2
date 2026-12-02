@@ -1,11 +1,14 @@
 /**
- * «Enviar compromisos» → «Crear el acta desde el portal», en Chrome, con Google
- * y sesión ficticios. Nunca consulta cuentas reales ni escribe en Drive de verdad.
+ * «Enviar compromisos» crea el acta como Google Doc al preparar el envío, en
+ * Chrome, con Google y sesión ficticios. Nunca consulta cuentas reales ni
+ * escribe en Drive de verdad.
  *
- * Recorre el flujo entero: el portal tiene un seguimiento realizado con un
- * compromiso, la carpeta Compromisos del Drive (simulado) no tiene documento de
- * esa fecha, se crea el acta, se decodifica el .docx que se habría subido y se
- * sigue hasta el borrador de Gmail con el PDF adjunto.
+ * Recorre el flujo entero: el portal tiene un seguimiento realizado con
+ * compromisos, la carpeta Compromisos del Drive (simulado) no tiene documento de
+ * esa fecha, «Preparar envío» crea el acta, se decodifica el .docx que se habría
+ * subido, se ofrece el enlace para editarla en Docs y se sigue hasta el borrador
+ * de Gmail con el PDF adjunto. Después se vuelve a preparar el envío (como
+ * después de editar el Doc) y se comprueba que NO se crea una segunda acta.
  *
  * Uso: node scripts/verificar-acta-drive.mjs [carpeta-para-las-capturas]
  */
@@ -29,6 +32,9 @@ let navegador;
 
 const AREA = 'Secretaría de Área de prueba';
 const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const MIME_DOC = 'application/vnd.google-apps.document';
+const ENLACE_DOC = 'https://docs.google.com/document/d/acta-creada-123/edit';
+const ACTA_CREADA = { id: 'acta-creada-123', name: 'Compromisos Área de prueba 14/10', mimeType: MIME_DOC, webViewLink: ENLACE_DOC };
 
 try {
   await build(mergeConfig(configuracion, {
@@ -80,6 +86,7 @@ establecerBD({
   const anterior = { id: 'word-prueba-123', name: '04. Compromisos Área de prueba 14/09.docx', mimeType: MIME_DOCX };
   const fichero = (id, name) => ({ id, name, mimeType: 'application/vnd.google-apps.folder' });
   let subidaActa = null;
+  let exportaciones = 0;
   let mailMime = '';
 
   const contestar = async (ruta) => {
@@ -96,13 +103,14 @@ establecerBD({
     // El acta que subió el portal: se la reconoce por su marca; se devuelve como archivo de Drive.
     if (p === '/upload/drive/v3/files' && peticion.method() === 'POST' && (peticion.postData() ?? '').includes('actaPortal')) {
       subidaActa = { url: peticion.url(), cuerpo: peticion.postData() };
-      return ruta.fulfill({ json: { id: 'acta-creada-123', name: 'Compromisos Área de prueba 14/10.docx', mimeType: MIME_DOCX } });
+      return ruta.fulfill({ json: ACTA_CREADA });
     }
-    if (p.endsWith('/files/acta-creada-123') && url.searchParams.get('alt') === 'media') return ruta.fulfill({ body: Buffer.from([80, 75, 3, 4]) });
-    if (p.endsWith('/files/acta-creada-123')) return ruta.fulfill({ json: { id: 'acta-creada-123', name: 'Compromisos Área de prueba 14/10.docx', mimeType: MIME_DOCX } });
-    if (p === '/upload/drive/v3/files') return ruta.fulfill({ json: { id: 'temporal-prueba-123' } });
-    if (p.endsWith('/files/temporal-prueba-123/export')) return ruta.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\nPDF ficticio para probar el flujo\n%%EOF' });
-    if (p.endsWith('/files/temporal-prueba-123') && peticion.method() === 'PATCH') return ruta.fulfill({ json: {} });
+    // Es un Google Doc: se exporta directo a PDF, sin copia temporal.
+    if (p.endsWith('/files/acta-creada-123/export')) {
+      exportaciones += 1;
+      return ruta.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\nPDF ficticio para probar el flujo\n%%EOF' });
+    }
+    if (p.endsWith('/files/acta-creada-123')) return ruta.fulfill({ json: ACTA_CREADA });
     if (p.endsWith('/drive/v3/files')) {
       const q = url.searchParams.get('q') ?? '';
       const files = q.includes('raiz-prueba-123') ? [fichero('area-prueba-123', '03. Área de prueba')]
@@ -134,28 +142,28 @@ establecerBD({
   await dialogo.getByRole('button', { name: 'Buscar carpetas' }).click();
   await dialogo.getByLabel('Carpeta de la secretaría', { exact: true }).selectOption('area-prueba-123');
 
-  // 1. No hay documento del 14/10 en Drive y el portal tiene 2 compromisos: se ofrece crearla.
-  const crear = dialogo.getByRole('button', { name: 'Crear el acta desde el portal' });
-  await crear.waitFor();
-  await dialogo.getByText(/el portal tiene 2 compromisos cargados/).waitFor();
-  assert.equal(await dialogo.getByLabel('Compromisos de esta reunión', { exact: true }).inputValue(), '', 'antes de crearla no debe haber acta elegida');
+  // 1. No hay documento del 14/10 en Drive y el portal tiene 2 compromisos: se avisa que se va a crear.
+  const preparar = dialogo.getByRole('button', { name: 'Preparar envío', exact: true });
+  const aviso = dialogo.getByText(/el portal tiene 2 compromisos cargados/);
+  await aviso.waitFor();
+  assert.equal(await dialogo.getByLabel('Compromisos de esta reunión', { exact: true }).inputValue(), '', 'antes de preparar no debe haber acta elegida');
+  assert.equal(subidaActa, null, 'no debe crear nada hasta preparar el envío');
   await mkdir(capturas, { recursive: true });
-  await crear.scrollIntoViewIfNeeded();
-  await dialogo.screenshot({ path: join(capturas, 'antes-de-crear.png') });
+  await preparar.scrollIntoViewIfNeeded();
+  await dialogo.screenshot({ path: join(capturas, 'antes-de-preparar.png') });
 
-  // 2. Se crea: sube UN archivo, a la carpeta Compromisos, con la marca y el nombre de las actas.
-  await crear.click();
-  await dialogo.getByLabel('Compromisos de esta reunión', { exact: true }).evaluate((el) => new Promise((ok) => {
-    const t = setInterval(() => { if (el.value === 'acta-creada-123') { clearInterval(t); ok(); } }, 50);
-  }));
+  // 2. «Preparar envío» la crea: sube UN archivo, a la carpeta Compromisos, como Google Doc.
+  await preparar.click();
+  const guardar = dialogo.getByRole('button', { name: 'Guardar borrador en Gmail' });
+  await guardar.waitFor();
   assert.ok(subidaActa, 'no se subió el acta');
   const metadatos = JSON.parse(subidaActa.cuerpo.match(/Content-Type: application\/json; charset=UTF-8\r\n\r\n(\{.*\})\r\n/)[1]);
-  assert.equal(metadatos.name, 'Compromisos Área de prueba 14/10.docx');
+  assert.equal(metadatos.name, 'Compromisos Área de prueba 14/10');
+  assert.equal(metadatos.mimeType, MIME_DOC, 'tiene que pedir la conversión a Google Docs');
   assert.deepEqual(metadatos.parents, ['compromisos-prueba-123']);
   assert.equal(metadatos.appProperties.actaPortal, 'compromisos-prueba-123:2026-10-14');
   assert.match(subidaActa.url, /supportsAllDrives=true/);
-  // Una vez creada ya no se ofrece de nuevo.
-  assert.equal(await crear.count(), 0);
+  assert.match(subidaActa.cuerpo, new RegExp(`Content-Type: ${MIME_DOCX.replaceAll('.', '\\.')}`));
 
   // 3. El .docx que viajó es un Word válido con el contenido y el formato esperados.
   const base64 = subidaActa.cuerpo.match(/Content-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/)[1];
@@ -170,21 +178,35 @@ establecerBD({
   assert.ok(Object.keys(docx.files).some((n) => n.startsWith('word/media/')), 'falta el membrete');
   assert.ok(!xml.includes('@@CUERPO@@'));
 
-  // 4. El circuito de siempre: PDF → revisión → borrador de Gmail con el PDF adjunto.
-  await dialogo.getByRole('button', { name: 'Preparar envío', exact: true }).click();
-  const guardar = dialogo.getByRole('button', { name: 'Guardar borrador en Gmail' });
-  await guardar.waitFor();
+  // 4. Revisión: enlace para editar el acta en Docs, y el PDF sale del Doc (exportado directo).
+  // El enlace va arriba de la revisión, junto al botón de volver: se ve sin desplazarse.
+  const enlace = dialogo.getByRole('link', { name: 'Editar el acta en Google Docs' });
+  assert.equal(await enlace.getAttribute('href'), ENLACE_DOC);
+  await dialogo.getByText(/Si la editás, volvé acá/).waitFor();
+  assert.equal(exportaciones, 1);
   await dialogo.screenshot({ path: join(capturas, 'borrador.png') });
+
+  // 5. Como después de editar el Doc: se vuelve atrás y se prepara de nuevo. NO se crea otra acta
+  //    (ya está en la lista y elegida) y el PDF se exporta otra vez, ahora con los cambios.
+  await dialogo.getByRole('button', { name: 'Editar reunión o materiales' }).click();
+  assert.equal(await dialogo.getByLabel('Compromisos de esta reunión', { exact: true }).inputValue(), 'acta-creada-123');
+  assert.equal(await dialogo.getByText(/el portal tiene 2 compromisos cargados/).count(), 0, 'ya no corresponde el aviso de crear');
+  await dialogo.getByRole('button', { name: 'Preparar envío', exact: true }).click();
+  await guardar.waitFor();
+  assert.equal(exportaciones, 2, 'el PDF se genera de nuevo');
+  assert.equal(consultasGoogle.filter((r) => r.url === '/upload/drive/v3/files' && r.metodo === 'POST').length, 1, 'una sola subida: no se duplica el acta');
+
+  // 6. Borrador de Gmail con el PDF adjunto.
   await dialogo.getByLabel('Revisé los destinatarios, el mensaje y el PDF de compromisos.', { exact: true }).check();
   await guardar.click();
   await dialogo.getByText('Compromisos guardados en Borradores', { exact: true }).waitFor();
   assert.match(mailMime, /To: area@example.test/);
   assert.match(mailMime, /Content-Type: application\/pdf/);
   assert.equal(consultasGoogle.some((r) => r.url.endsWith('/send')), false, 'no debe enviar nada');
-  assert.equal(consultasGoogle.filter((r) => r.url === '/upload/drive/v3/files' && r.metodo === 'POST').length, 2, 'una subida del acta y una conversión temporal');
 
   assert.deepEqual(errores, []);
-  console.log('✓ Chrome: reunión → carpeta → «Crear el acta desde el portal» → .docx válido subido a Compromisos → PDF → borrador Gmail.');
+  console.log('✓ Chrome: reunión → carpeta → «Preparar envío» crea el Google Doc (.docx válido) en Compromisos → enlace para editarlo → PDF → borrador Gmail.');
+  console.log('✓ Volver a preparar el envío no duplica el acta y regenera el PDF.');
   console.log('✓ No hubo envíos de correos ni consultas a cuentas reales.');
   console.log('Capturas: ' + capturas);
 } finally {

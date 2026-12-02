@@ -295,7 +295,11 @@ export function crearClienteConvocatorias(tokenInicial, vence, consultar = globa
       };
     },
     /**
-     * Sube a la carpeta Compromisos el acta que armó el portal (.docx).
+     * Sube a la carpeta Compromisos el acta que armó el portal, CONVERTIDA a
+     * Google Docs: se manda un .docx pero se pide `mimeType` de Docs en los
+     * metadatos, y Drive lo importa. Así queda editable en el navegador, como las
+     * actas que se escriben a mano, y `pdfCompromisos` la exporta directo sin
+     * pasar por la copia temporal que necesitan los Word.
      *
      * Reconsulta la carpeta antes de escribir y se niega si ya hay un documento
      * con esa fecha: otro integrante puede haberla subido a mano o desde otra
@@ -313,7 +317,7 @@ export function crearClienteConvocatorias(tokenInicial, vence, consultar = globa
       const cuerpo = [
         `--${limite}`, 'Content-Type: application/json; charset=UTF-8', '',
         JSON.stringify({
-          name: nombre, mimeType: MIME_DOCX, parents: [materiales.carpetaCompromisos],
+          name: nombre, mimeType: MIME_DOC, parents: [materiales.carpetaCompromisos],
           appProperties: { actaPortal: `${materiales.carpetaCompromisos}:${fecha}` },
         }),
         `--${limite}`, `Content-Type: ${MIME_DOCX}`, 'Content-Transfer-Encoding: base64', '',

@@ -314,19 +314,22 @@ test('si otro integrante ya preparó la PPT para esa fecha, la reconsulta evita 
 const MATERIALES_ACTA = { carpetaCompromisos: 'carpeta-compromisos-prueba' };
 const BYTES_ACTA = new Uint8Array([80, 75, 3, 4, 1, 2, 3]);
 
-test('crearActa sube el .docx a la carpeta Compromisos, con su fecha como marca', async () => {
+test('crearActa sube el .docx convertido a Google Docs, a la carpeta Compromisos y con su fecha como marca', async () => {
   const llamadas = [];
   const c = cliente(async (url, opciones) => {
     llamadas.push({ url, opciones });
-    if (url.includes('/upload/')) return respuesta({ id: 'acta-nueva', name: 'Compromisos Salud 02/12.docx', mimeType: MIME_DOCX });
+    if (url.includes('/upload/')) return respuesta({ id: 'acta-nueva', name: 'Compromisos Salud 02/12', mimeType: MIME_DOC });
     return respuesta({ files: [{ id: 'vieja', name: '05. Compromisos Salud 07/10.docx', mimeType: MIME_DOCX }] });
   });
-  const creada = await c.crearActa(MATERIALES_ACTA, 'Compromisos Salud 02/12.docx', BYTES_ACTA, '2026-12-02');
+  const creada = await c.crearActa(MATERIALES_ACTA, 'Compromisos Salud 02/12', BYTES_ACTA, '2026-12-02');
   assert.equal(creada.id, 'acta-nueva');
   const subida = llamadas.find((l) => l.url.includes('/upload/'));
   assert.equal(subida.opciones.method, 'POST');
   assert.match(subida.url, /supportsAllDrives=true/);
   assert.match(subida.opciones.body, /"parents":\["carpeta-compromisos-prueba"\]/);
+  // Los metadatos piden Google Docs; el contenido viaja como Word: eso es lo que hace que Drive lo convierta.
+  assert.match(subida.opciones.body, /"mimeType":"application\/vnd\.google-apps\.document"/);
+  assert.match(subida.opciones.body, new RegExp(`Content-Type: ${MIME_DOCX.replaceAll('.', '\\.')}`));
   assert.match(subida.opciones.body, /"actaPortal":"carpeta-compromisos-prueba:2026-12-02"/);
   assert.match(subida.opciones.body, new RegExp(btoa(String.fromCharCode(...BYTES_ACTA))));
 });

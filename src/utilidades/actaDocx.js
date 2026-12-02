@@ -63,11 +63,12 @@ export function nombreArchivoActa(area, fecha) {
 
 /**
  * Nombre del acta en la carpeta Compromisos de Drive. A diferencia del archivo
- * que se descarga, lleva «dd/mm» con barra: es lo que `fechaDelArchivo` lee para
- * saber de qué reunión es, y como se llaman las actas que se escriben a mano.
+ * que se descarga, lleva «dd/mm» con barra (es lo que `fechaDelArchivo` lee para
+ * saber de qué reunión es) y no lleva extensión: en Drive es un Google Doc, y así
+ * se llaman las actas que se escriben a mano.
  */
 export function nombreActaDrive(area, fecha) {
-  return `Compromisos ${nombreCortoArea(area)} ${diaMes(fecha)}.docx`;
+  return `Compromisos ${nombreCortoArea(area)} ${diaMes(fecha)}`;
 }
 
 export async function generarActaDocx(bd, datos) {
