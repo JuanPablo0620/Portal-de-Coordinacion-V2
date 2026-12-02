@@ -159,6 +159,17 @@ try {
     await resumen.waitFor({ timeout: 30000 });
     console.log(`  ${(await resumen.locator('xpath=..').innerText()).replace(/\s+/g, ' ')}`);
     assert.ok(await pagina.locator('.leaflet-marker-icon.bacheo-reclamo').count(), 'la capa de reclamos se dibuja');
+    const todos = await pagina.locator('.leaflet-marker-icon.bacheo-reclamo').count();
+    const azules = await pagina.locator('.leaflet-marker-icon.bacheo-reclamo-con_trabajo').count();
+    const filtro = pagina.getByRole('button', { name: 'Reclamos en curso' });
+    await filtro.click();
+    assert.equal(await filtro.getAttribute('aria-pressed'), 'true', 'el botón queda marcado');
+    await pagina.waitForTimeout(400);
+    assert.equal(await pagina.locator('.leaflet-marker-icon.bacheo-reclamo').count(), azules, 'quedan solo los que tienen trabajo');
+    console.log(`  filtro: ${todos} puntos → ${azules}`);
+    await pagina.screenshot({ path: join(capturas, 'bacheo-solo-con-trabajo.png'), fullPage: true });
+    await filtro.click();
+    assert.equal(await pagina.locator('.leaflet-marker-icon.bacheo-reclamo').count(), todos, 'al soltarlo vuelven todos');
     const alcanzados = pagina.getByText('Reclamos con trabajo a 200 m o menos');
     if (await alcanzados.count()) await alcanzados.click();
     await pagina.waitForTimeout(400);

@@ -88,7 +88,7 @@ test('distancia en metros a esquina, tramo y cuadrante', () => {
 });
 
 test('los bordes de la regla: 200 m de la esquina, el tramo o el borde del cuadrante', () => {
-  const estado = (punto, geometria) => cruzarReclamos([{ ...punto, cantidad: 1 }], [{ id: 't', geometria }])[0].estado;
+  const estado = (punto, geometria) => cruzarReclamos([{ ...punto, cantidad: 1 }], [{ id: 't', tipo: 'caliente', geometria }])[0].estado;
   for (const geometria of [esquina, tramo]) {
     assert.equal(estado(corrido(199), geometria), 'con_trabajo');
     assert.equal(estado(corrido(201), geometria), 'sin_trabajo');
@@ -101,9 +101,9 @@ test('los bordes de la regla: 200 m de la esquina, el tramo o el borde del cuadr
 
 test('un reclamo cuenta en cada trabajo que lo alcanza, del más cercano al más lejano', () => {
   const trabajos = [
-    { id: 'lejos', geometria: { type: 'Point', coordinates: [corrido(140).lng, base.lat] } },
-    { id: 'area', geometria: cuadrante },
-    { id: 'sin-ubicar', geometria: null },
+    { id: 'lejos', tipo: 'hormigon', geometria: { type: 'Point', coordinates: [corrido(140).lng, base.lat] } },
+    { id: 'area', tipo: 'frio', geometria: cuadrante },
+    { id: 'sin-ubicar', tipo: 'caliente', geometria: null },
   ];
   const [r] = cruzarReclamos([{ ...base, cantidad: 3 }], trabajos);
   assert.equal(r.estado, 'con_trabajo');
@@ -150,4 +150,10 @@ test('un punto mal ubicado del My Maps se corrige, salvo que el área ya lo haya
   const punto = (lng, lat) => leerKmlReclamos(`<kml>${lugar('Ricchieri y San Ignacio', lng, lat, {})}</kml>`)[0];
   assert.equal(punto(-58.56412, -34.63904).lat, -34.624545);
   assert.equal(punto(-58.5391, -34.6246).lat, -34.6246);
+});
+
+test('sellado, pintura, viales, limpieza y mantenimiento no arreglan un bache', () => {
+  const estado = (tipo) => cruzarReclamos([{ ...base, cantidad: 1 }], [{ id: 't', tipo, geometria: cuadrante }])[0].estado;
+  for (const t of ['caliente', 'frio', 'hormigon', 'reconstruccion']) assert.equal(estado(t), 'con_trabajo', t);
+  for (const t of ['sellado', 'pintura', 'viales', 'limpieza', 'mantenimiento']) assert.equal(estado(t), 'sin_trabajo', t);
 });

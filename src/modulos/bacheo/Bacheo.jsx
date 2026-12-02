@@ -86,6 +86,7 @@ export default function Bacheo() {
   const [errorReclamos, setErrorReclamos] = useState([]);
   const [reclamoElegido, setReclamoElegido] = useState(null);
   const [verReclamos, setVerReclamos] = useState(true);
+  const [soloConTrabajo, setSoloConTrabajo] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -193,15 +194,21 @@ export default function Bacheo() {
   const cruzados = useMemo(() => (reclamos ? cruzarReclamos(reclamos, trabajos) : []), [reclamos, trabajos]);
   const porTrabajo = useMemo(() => reclamosPorTrabajo(cruzados), [cruzados]);
   const capaReclamos = verReclamos && cruzados.length > 0;
+  // El filtro achica lo que se ve (pines y lista), no los totales: el resumen
+  // tiene que seguir diciendo cuántos quedan sin trabajo.
+  const reclamosVisibles = useMemo(
+    () => (soloConTrabajo ? cruzados.filter((r) => r.estado === 'con_trabajo') : cruzados),
+    [cruzados, soloConTrabajo],
+  );
   const limite = useLimitePartido();
   const formas = useMemo(
     () => [
       ...formasDelPartido(limite),
       ...formasDeTrabajos(enMapa, { foco: rangoFoco }),
-      ...(capaReclamos ? formasDeReclamos(cruzados) : []),
+      ...(capaReclamos ? formasDeReclamos(reclamosVisibles) : []),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [limite, enMapa, foco, cruzados, capaReclamos],
+    [limite, enMapa, foco, reclamosVisibles, capaReclamos],
   );
   // Clic en un reclamo: se elige el trabajo que lo atiende. Uno sin trabajo no
   // tiene nada que elegir (el tooltip ya dice qué es).
@@ -386,7 +393,15 @@ export default function Bacheo() {
                     Reclamos
                   </BotonAlternable>
                 )}
+                {capaReclamos && (
+                  <BotonAlternable activo={soloConTrabajo} onClick={() => setSoloConTrabajo(!soloConTrabajo)}>
+                    Reclamos en curso
+                  </BotonAlternable>
+                )}
               </div>
+              {capaReclamos && soloConTrabajo && reclamosVisibles.length === 0 && (
+                <p className="text-xs text-gris">Ningún reclamo tiene un trabajo a 200 m o menos en este período.</p>
+              )}
               {capaReclamos && <ResumenReclamos cruzados={cruzados} esSemana={esSemana} />}
               {errorReclamos.map(([fuente, e]) => (
                 <p key={fuente} className="text-xs text-tenue">
@@ -423,7 +438,7 @@ export default function Bacheo() {
                       alElegir={elegirTrabajo}
                     />
                   )}
-                  {capaReclamos && (
+                  {capaReclamos && !soloConTrabajo && (
                     <TodosLosReclamos
                       cruzados={cruzados}
                       alElegir={(r) => {

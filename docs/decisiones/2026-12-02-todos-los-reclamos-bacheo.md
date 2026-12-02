@@ -19,5 +19,6 @@
   mapa dice a qué fecha está.
 - **El My Maps repite el total en cada renglón** del mismo punto. Se cuentan renglones
   (157), no la columna (daba 269).
-- El sheet de seguimiento no cuenta sellado, pintura ni elementos viales; el portal cruza
-  con todos los tipos. Por eso los totales pueden diferir.
+- **Solo cuentan los trabajos que arreglan la calzada** (asfalto caliente y frío, hormigón
+  y reconstrucción de cordones), los mismos del sheet de seguimiento. «Reclamos en curso»
+  filtra por eso: hay un trabajo programado cerca, no que ese bache esté arreglado.

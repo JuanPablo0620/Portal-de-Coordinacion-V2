@@ -22,6 +22,12 @@ import { aFormaMapa, contiene } from './geometria.js';
 
 /** Metros hasta los que un trabajo atiende un reclamo, sea área, tramo o esquina. */
 export const METROS_CON_TRABAJO = 200;
+/**
+ * Tipos de trabajo que arreglan la calzada. Sellado, pintura, elementos viales,
+ * limpieza y mantenimiento no tapan un bache: no cuentan (Tomás, 02/12/2026), igual
+ * que en el sheet «Seguimiento Bacheo» (`TIPOS_ARREGLO` en `planificacion.py`).
+ */
+export const TIPOS_QUE_ARREGLAN = new Set(['caliente', 'frio', 'hormigon', 'reconstruccion']);
 
 export const ESTADOS_RECLAMO = Object.freeze({
   con_trabajo: 'Con trabajo a 200 m o menos',
@@ -195,8 +201,8 @@ export function distanciaATrabajo(reclamo, geometria) {
 }
 
 /**
- * Cada reclamo con su estado y los trabajos que lo alcanzan, del más firme al
- * más dudoso. Los trabajos sin ubicar no cruzan con nada.
+ * Cada reclamo con su estado y los trabajos que lo alcanzan, del más cercano
+ * al más lejano. No cruzan los trabajos sin ubicar ni los que no arreglan la calzada.
  *
  * @returns {Array<object & { estado: string, trabajos: Array<{ id, estado, metros }> }>}
  */
@@ -204,6 +210,7 @@ export function cruzarReclamos(reclamos, trabajos) {
   return reclamos.map((r) => {
     const alcanzan = [];
     for (const t of trabajos) {
+      if (!TIPOS_QUE_ARREGLAN.has(t.tipo)) continue;
       const d = distanciaATrabajo(r, t.geometria);
       if (!d) continue;
       if (d.metros <= METROS_CON_TRABAJO) alcanzan.push({ id: t.id, estado: 'con_trabajo', metros: Math.round(d.metros) });
