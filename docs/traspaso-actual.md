@@ -62,10 +62,14 @@ Lo que no se deduce del diff:
    por fecha EXACTA de la reunión del Calendar. Si el seguimiento se cargó en el
    portal con otra fecha, el botón no aparece y el modal lo avisa.
 
-Pendiente: probar el flujo completo con Google real (conectar, buscar carpetas,
-crear el acta, preparar el envío). Lo cubren tests con Google simulado, pero no
-se probó en un navegador. Conviene hacerlo con un seguimiento de prueba y borrar
-el acta de la carpeta Compromisos después.
+Prueba: `node scripts/verificar-acta-drive.mjs` corre el flujo en Chrome con
+Google, Supabase y sesión ficticios (reunión → carpeta → «Crear el acta desde el
+portal» → decodifica el .docx subido y verifica contenido, Montserrat y membrete →
+PDF → borrador de Gmail). Pasa.
+
+Pendiente: probarlo UNA vez con Google real —lo ficticio no reemplaza que Drive
+acepte la subida con los permisos de verdad—. Con un seguimiento de prueba, y
+borrando después el acta de la carpeta Compromisos.
 
 ### Eventos: calendario «estilo oficina» (30/11)
 
