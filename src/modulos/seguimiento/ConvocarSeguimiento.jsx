@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ExternalLink, FileCheck, Mail } from 'lucide-react';
+import { ExternalLink, FileCheck, FilePlus, Mail } from 'lucide-react';
 import { Aviso, Boton } from '../../componentes/Basicos.jsx';
 import { Modal } from '../../componentes/Modal.jsx';
 import { VistaPreviaMail } from '../../componentes/VistaPreviaMail.jsx';
@@ -11,8 +11,10 @@ import {
   areaDelTitulo, coincidenciaUnica, compromisoDeLaReunion, datosDelEvento, fechaCorta, fechaDelArchivo, materialesSugeridos, moverFecha,
   nombreSinPrefijo, normalizarNombre, reunionesRealizadas, textoCompromisos, textoConvocatoria, validarConvocatoria, validarPDF,
 } from '../../datos/convocatorias.js';
+import { compromisosParaActa } from '../../datos/actaCompromisos.js';
 import { hoyISO } from '../../datos/selectores.js';
 import { useBD } from '../../estado/tienda.js';
+import { generarActaDocx, nombreActaDrive } from '../../utilidades/actaDocx.js';
 
 /**
  * Una convocatoria termina en un borrador de Gmail, con el PDF y el enlace de
@@ -234,6 +236,33 @@ export function ConvocarSeguimiento({ alCerrar, seguimiento = null, tipo = 'conv
     });
   }
 
+  /**
+   * Si el acta de esa reunión todavía no está en Drive, se arma con los
+   * compromisos que ya se cargaron en el portal y se sube a la carpeta
+   * Compromisos con el nombre de las actas a mano. Después sigue el circuito de
+   * siempre: queda seleccionada y «Preparar envío» la convierte a PDF.
+   */
+  function crearActaDesdePortal() {
+    ejecutar('Creando el acta en Drive…', async () => {
+      const { area, compromisos } = compromisosParaActa(bd, { area: datos.area, fecha: datos.fecha });
+      if (!compromisos.length) throw new Error('No hay compromisos cargados en el portal para esta reunión.');
+      try {
+        const acta = await generarActaDocx(bd, { area, fecha: datos.fecha, compromisos });
+        const bytes = new Uint8Array(await acta.blob.arrayBuffer());
+        const creada = await conexion.current.crearActa(materiales, nombreActaDrive(area, datos.fecha), bytes, datos.fecha);
+        if (!activo.current) return;
+        invalidar();
+        setMateriales((m) => ({ ...m, compromisos: [...m.compromisos, creada] }));
+        setSeleccion((s) => ({ ...s, compromiso: creada.id }));
+      } catch (e) {
+        // Alguien la subió mientras tanto: se refresca la lista para que quede elegida.
+        const elegida = carpetas.find((c) => c.id === carpeta);
+        if (/^Ya hay/.test(e.message) && elegida) await leerMateriales(elegida);
+        throw e;
+      }
+    });
+  }
+
   function guardarBorrador() {
     ejecutar('Guardando el borrador en Gmail…', async () => {
       if (!revisado) throw new Error('Revisá el PDF y los datos antes de guardar.');
@@ -255,6 +284,8 @@ export function ConvocarSeguimiento({ alCerrar, seguimiento = null, tipo = 'conv
     e.target.value = '';
   }
 
+  const delPortal = esCompromisos && materiales && datos.fecha ? compromisosParaActa(bd, { area: datos.area, fecha: datos.fecha }) : null;
+  const actaEnDrive = Boolean(materiales && datos.fecha && materiales.compromisos.some((a) => fechaDelArchivo(a, datos.fecha.slice(0, 4)) === datos.fecha));
   const bloqueado = Boolean(ocupado || incierto || borrador);
   const opciones = (archivos) => archivos.map((a) => ({ valor: a.id, titulo: a.name }));
   const cerrar = () => { if (!operando.current) alCerrar(); };
@@ -331,6 +362,11 @@ export function ConvocarSeguimiento({ alCerrar, seguimiento = null, tipo = 'conv
               <CampoSelect etiqueta="Compromisos de esta reunión" value={seleccion.compromiso} opciones={opciones(materiales.compromisos)}
                 onChange={(e) => { invalidar(); setSeleccion((s) => ({ ...s, compromiso: e.target.value })); }} />
               <p className="text-xs text-gris">Se propone el documento con la fecha de la reunión en el nombre. Si todavía no está en Drive, subilo y volvé a buscar carpetas.</p>
+              {!actaEnDrive && delPortal?.compromisos.length > 0 && <div className="flex flex-col gap-2 rounded-chip border border-borde p-3">
+                <p className="text-sm text-gris">No hay un documento de compromisos del {fechaCorta(datos.fecha)} en Drive, pero el portal tiene {delPortal.compromisos.length} compromiso{delPortal.compromisos.length === 1 ? '' : 's'} cargado{delPortal.compromisos.length === 1 ? '' : 's'} de ese seguimiento.</p>
+                <Boton className="min-h-11 self-start" icono={FilePlus} onClick={crearActaDesdePortal}>Crear el acta desde el portal</Boton>
+              </div>}
+              {!actaEnDrive && delPortal && !delPortal.compromisos.length && <p className="text-xs text-gris">En el portal no hay compromisos cargados del seguimiento del {fechaCorta(datos.fecha)} de esta secretaría, así que no se puede crear el acta desde acá.</p>}
               <Boton className="min-h-11 self-start" icono={FileCheck} onClick={prepararMateriales}>Preparar envío</Boton>
             </>}
             {materiales && !esCompromisos && <>

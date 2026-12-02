@@ -1,5 +1,5 @@
 /**
- * Dibuja el acta de compromisos como .docx y arma el borrador del mail.
+ * Dibuja el acta de compromisos como .docx.
  *
  * No se construye el documento desde cero: se parte de `assets/base-acta.docx`,
  * que es un acta real del Drive vaciada. Eso trae gratis lo que una librería de
@@ -17,7 +17,7 @@
  * acta, y no tiene sentido cargarlo con la pantalla de Seguimiento.
  */
 import baseUrl from '../assets/base-acta.docx?url';
-import { armarActa, armarMail, diaMes, nombreCortoArea } from '../datos/actaCompromisos.js';
+import { armarActa, diaMes, nombreCortoArea } from '../datos/actaCompromisos.js';
 
 const NAVY_ACTA = '094171'; // el azul de las actas existentes, no el navy del portal
 const TIPO_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -62,13 +62,12 @@ export function nombreArchivoActa(area, fecha) {
 }
 
 /**
- * Enlace que abre Gmail con un borrador ya redactado. Gmail no acepta adjuntos
- * por URL: el acta se descarga aparte y se adjunta a mano. El destinatario queda
- * vacío porque el portal guarda los participantes como nombres, no como mails.
+ * Nombre del acta en la carpeta Compromisos de Drive. A diferencia del archivo
+ * que se descarga, lleva «dd/mm» con barra: es lo que `fechaDelArchivo` lee para
+ * saber de qué reunión es, y como se llaman las actas que se escriben a mano.
  */
-export function urlBorradorGmail({ asunto, cuerpo }) {
-  const q = new URLSearchParams({ view: 'cm', fs: '1', su: asunto, body: cuerpo });
-  return `https://mail.google.com/mail/?${q.toString()}`;
+export function nombreActaDrive(area, fecha) {
+  return `Compromisos ${nombreCortoArea(area)} ${diaMes(fecha)}.docx`;
 }
 
 export async function generarActaDocx(bd, datos) {
@@ -87,7 +86,6 @@ export async function generarActaDocx(bd, datos) {
     blob: await zip.generateAsync({ type: 'blob', mimeType: TIPO_DOCX, compression: 'DEFLATE' }),
     nombre: nombreArchivoActa(datos.area, datos.fecha),
     acta,
-    mail: armarMail(acta, datos),
   };
 }
 

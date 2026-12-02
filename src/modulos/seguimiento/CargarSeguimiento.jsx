@@ -32,7 +32,7 @@ import { sumarDias } from '../../datos/tiempo.js';
 import { UMBRALES } from '../../datos/catalogos.js';
 import { useOpciones } from '../../utilidades/catalogos.js';
 import { acciones, useBD } from '../../estado/tienda.js';
-import { descargarArchivo, generarActaDocx, urlBorradorGmail } from '../../utilidades/actaDocx.js';
+import { descargarArchivo, generarActaDocx } from '../../utilidades/actaDocx.js';
 
 const nuevaClave = () => Math.random().toString(36).slice(2);
 
@@ -98,16 +98,13 @@ export function CargarSeguimiento({ alTerminar }) {
   }
 
   /**
-   * `conActa`: además de guardar, descarga el acta de compromisos (.docx) y abre
-   * un borrador en Gmail para mandarla a quienes asistieron. El archivo se arma
-   * ANTES de guardar: si falla la generación no queda un seguimiento guardado a
-   * medias, y el que carga puede reintentar o usar el botón común. La descarga y
-   * el mail, en cambio, van después de guardar, para no entregar un acta de algo
-   * que no se registró.
+   * `conActa`: además de guardar, descarga el acta de compromisos (.docx) para
+   * revisarla o compartirla. El archivo se arma ANTES de guardar: si falla la
+   * generación no queda un seguimiento guardado a medias. La descarga, en cambio,
+   * va después, para no entregar un acta de algo que no se registró.
    *
-   * La pestaña de Gmail se abre en el MISMO clic, antes de los `await`: los
-   * navegadores bloquean `window.open` si llega después de trabajo asíncrono, y
-   * guardar tarda. Se abre en blanco y se redirige cuando el borrador está listo.
+   * El acta que viaja por mail no sale de acá sino de «Enviar compromisos»
+   * (ConvocarSeguimiento), que la crea en Drive desde estos mismos datos.
    */
   async function guardar({ conActa = false } = {}) {
     const problema = validar();
@@ -117,7 +114,6 @@ export function CargarSeguimiento({ alTerminar }) {
     }
     setError('');
     setGuardando(true);
-    const pestanaMail = conActa ? window.open('', '_blank') : null;
     try {
       const acta = conActa ? await generarActaDocx(bd, { area, fecha, compromisos }) : null;
 
@@ -182,15 +178,9 @@ export function CargarSeguimiento({ alTerminar }) {
         }
       });
 
-      if (acta) {
-        descargarArchivo(acta.blob, acta.nombre);
-        const urlMail = urlBorradorGmail(acta.mail);
-        if (pestanaMail) pestanaMail.location.href = urlMail;
-        else window.open(urlMail, '_blank');
-      }
+      if (acta) descargarArchivo(acta.blob, acta.nombre);
       alTerminar?.();
     } catch (err) {
-      pestanaMail?.close();
       setError(`No se pudo guardar el seguimiento: ${err.message}`);
     } finally {
       setGuardando(false);
@@ -263,16 +253,16 @@ export function CargarSeguimiento({ alTerminar }) {
             Se va a registrar el seguimiento, crear{' '}
             {compromisos.filter((c) => c.descripcion.trim()).length} compromiso(s) y actualizar el avance de{' '}
             {avances.filter((a) => a.id_proyecto && a.avance !== '').length} proyecto(s).{' '}
-            «Guardar y preparar mail» además descarga el acta y abre un borrador en Gmail: adjuntá el archivo descargado.
+            «Guardar y descargar acta» además baja el acta de compromisos en Word.
           </span>
           <Boton
             variante="secundario"
             icono={FileText}
             onClick={() => guardar({ conActa: true })}
             disabled={guardando || !compromisos.some((c) => c.descripcion.trim())}
-            title="Guarda el seguimiento, descarga el acta en Word y abre un borrador en Gmail"
+            title="Guarda el seguimiento y descarga el acta de compromisos en Word"
           >
-            Guardar y preparar mail
+            Guardar y descargar acta
           </Boton>
           <Boton variante="primario" icono={Check} onClick={() => guardar()} disabled={guardando}>
             Guardar seguimiento

@@ -289,9 +289,41 @@ export function crearClienteConvocatorias(tokenInicial, vence, consultar = globa
       const [presentaciones, documentos] = await Promise.all([archivos(ppts[0].id), archivos(compromisos[0].id)]);
       return {
         carpetaPPTS: ppts[0].id,
+        carpetaCompromisos: compromisos[0].id,
         presentaciones: presentaciones.filter((a) => [MIME_PPT, MIME_PPTX].includes(a.mimeType)),
         compromisos: documentos.filter((a) => [MIME_DOC, MIME_DOCX, 'application/pdf'].includes(a.mimeType)),
       };
+    },
+    /**
+     * Sube a la carpeta Compromisos el acta que armó el portal (.docx).
+     *
+     * Reconsulta la carpeta antes de escribir y se niega si ya hay un documento
+     * con esa fecha: otro integrante puede haberla subido a mano o desde otra
+     * pantalla, y dos actas del mismo día harían que «Enviar compromisos» no
+     * pueda proponer ninguna (`compromisoDeLaReunion` exige que sea única). Es
+     * el mismo criterio que `copiarPresentacion` usa con las PPT.
+     */
+    async crearActa(materiales, nombre, bytes, fecha) {
+      const anio = fecha.slice(0, 4);
+      const actuales = await archivos(materiales.carpetaCompromisos);
+      if (actuales.some((a) => [MIME_DOC, MIME_DOCX, 'application/pdf'].includes(a.mimeType) && fechaDelArchivo(a, anio) === fecha)) {
+        throw new Error(`Ya hay un documento de compromisos del ${fecha.slice(8, 10)}/${fecha.slice(5, 7)} en Drive. Elegilo en la lista.`);
+      }
+      const limite = `acta_${crypto.randomUUID()}`;
+      const cuerpo = [
+        `--${limite}`, 'Content-Type: application/json; charset=UTF-8', '',
+        JSON.stringify({
+          name: nombre, mimeType: MIME_DOCX, parents: [materiales.carpetaCompromisos],
+          appProperties: { actaPortal: `${materiales.carpetaCompromisos}:${fecha}` },
+        }),
+        `--${limite}`, `Content-Type: ${MIME_DOCX}`, 'Content-Transfer-Encoding: base64', '',
+        aBase64(bytes), `--${limite}--`, '',
+      ].join('\r\n');
+      const creada = await pedir('upload', 'files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink', {
+        metodo: 'POST', tipo: `multipart/related; boundary=${limite}`, datos: cuerpo,
+      });
+      if (!creada?.id) throw new Error('Google no confirmó que el acta se haya subido. Revisá la carpeta Compromisos en Drive.');
+      return creada;
     },
     async copiarPresentacion(materiales, plantillaId, area, fecha) {
       const plantilla = materiales.presentaciones.find((a) => a.id === plantillaId);

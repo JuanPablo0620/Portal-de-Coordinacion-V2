@@ -27,6 +27,9 @@
  *   orden de los «Template compromisos» del Drive.
  */
 
+import { normalizarNombre } from './convocatorias.js';
+import { activos } from './selectores.js';
+
 const dosDigitos = (n) => String(n).padStart(2, '0');
 
 /** «2026-12-02» → «02/12». Es el formato de los títulos de las actas. */
@@ -95,28 +98,34 @@ export function nombreCortoArea(area) {
 }
 
 /**
- * Asunto y cuerpo del mail con los compromisos, para quienes asistieron.
+ * Los compromisos que el portal tiene cargados para una reunión de seguimiento,
+ * para armar el acta cuando todavía no hay un documento en Drive.
  *
- * El cuerpo repite los compromisos numerados —se leen sin abrir el adjunto— y
- * remite al acta. Sin saludo de hora («buenas tardes») porque se escribe en
- * un momento y se envía en otro. El mail no se envía desde el portal: se abre
- * como borrador en Gmail (ver `urlBorradorGmail` en actaDocx.js).
+ * La reunión se identifica por área y fecha. El área llega como en el título de
+ * Calendar («Trabajo y Producción») y en el portal es «Secretaría de Trabajo y
+ * Producción»: se comparan sin el prefijo, sin tildes y sin mayúsculas. Si ese
+ * día se cargaron dos seguimientos del mismo área, se juntan —es una sola reunión
+ * que se cargó en dos tandas—.
+ *
+ * @returns {{area: string, compromisos: object[]}} `area` es el nombre completo
+ *   del portal (el que usa el acta); vacío si no hay seguimiento cargado.
  */
-export function armarMail(acta, { area, fecha }) {
-  const corto = nombreCortoArea(area);
-  const dm = diaMes(fecha);
-  const lineas = [
-    'Hola a todos,',
-    '',
-    `Les comparto los compromisos acordados en el seguimiento de ${corto} del ${dm}. Los dejo también en el documento adjunto.`,
-    '',
-  ];
-  let n = 0;
-  for (const bloque of acta.bloques) {
-    if (bloque.unidad) lineas.push(bloque.unidad.toLocaleUpperCase('es-AR'));
-    for (const item of bloque.items) lineas.push(`${++n}. ${item.accion}`);
-    lineas.push('');
-  }
-  lineas.push('Quedo atento a cualquier consulta.', '', 'Saludos,');
-  return { asunto: `Compromisos del seguimiento de ${corto} - ${dm}`, cuerpo: lineas.join('\n') };
+export function compromisosParaActa(bd, { area, fecha }) {
+  const clave = (nombre) => normalizarNombre(nombreCortoArea(nombre)).trim();
+  const buscada = clave(area);
+  // La carpeta de Drive puede llamarse «Ambiente» y la secretaría «Ambiente y
+  // Servicios Públicos»: alcanza con que uno sea el comienzo del otro.
+  const mismaArea = (nombre) => {
+    const c = clave(nombre);
+    return Boolean(buscada) && (c === buscada || c.startsWith(`${buscada} `) || buscada.startsWith(`${c} `));
+  };
+  const reuniones = activos(bd?.seguimientos).filter(
+    (s) => s.tipo === 'realizado' && String(s.fecha).slice(0, 10) === fecha && mismaArea(s.area),
+  );
+  if (!reuniones.length) return { area: '', compromisos: [] };
+  const ids = new Set(reuniones.map((s) => s.id));
+  return {
+    area: reuniones[0].area,
+    compromisos: activos(bd?.compromisos).filter((c) => c.origen_tipo === 'seguimiento' && ids.has(c.id_origen)),
+  };
 }

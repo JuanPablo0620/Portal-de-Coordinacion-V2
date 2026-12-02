@@ -4,7 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { armarActa, armarMail, diaMes, nombreCortoArea } from '../src/datos/actaCompromisos.js';
+import { armarActa, compromisosParaActa, diaMes, nombreCortoArea } from '../src/datos/actaCompromisos.js';
 
 const AREA = 'Secretaría de Ambiente y Servicios Públicos';
 const bd = {
@@ -59,21 +59,42 @@ test('las líneas llevan sólo la acción, sin tema', () => {
   assert.deepEqual(a.bloques[0].items, [{ accion: 'Relevar luminarias' }, { accion: 'Algo suelto' }]);
 });
 
-test('el mail numera los compromisos de corrido y nombra cada unidad', () => {
-  const a = armarActa(bd, {
-    area: AREA,
-    fecha: '2026-12-02',
-    compromisos: [
-      comp('Uno', { id_direccion: 'd2' }),
-      comp('Dos', { id_direccion: 'd1' }),
-      comp('Tres', { id_direccion: 'd1' }),
-    ],
-  });
-  const m = armarMail(a, { area: AREA, fecha: '2026-12-02' });
-  assert.equal(m.asunto, 'Compromisos del seguimiento de Ambiente y Servicios Públicos - 02/12');
-  assert.match(m.cuerpo, /DIRECCIÓN DE LUMINARIA Y ARBOLADO\n1\. Dos\n2\. Tres/);
-  assert.match(m.cuerpo, /DIRECCIÓN DE SERVICIOS URBANOS\n3\. Uno/);
+test('nombreCortoArea saca el prefijo «Secretaría de»', () => {
   assert.equal(nombreCortoArea(AREA), 'Ambiente y Servicios Públicos');
+  assert.equal(nombreCortoArea('Trabajo y Producción'), 'Trabajo y Producción');
+});
+
+const bdPortal = {
+  seguimientos: [
+    { id: 'seg1', area: AREA, fecha: '2026-11-27', tipo: 'realizado' },
+    { id: 'seg2', area: AREA, fecha: '2026-12-10', tipo: 'programado' },
+    { id: 'seg3', area: 'Secretaría de Salud', fecha: '2026-11-27', tipo: 'realizado' },
+    { id: 'seg4', area: AREA, fecha: '2026-11-27', tipo: 'realizado', activo: false },
+  ],
+  compromisos: [
+    { id: 'c1', origen_tipo: 'seguimiento', id_origen: 'seg1', descripcion: 'Uno' },
+    { id: 'c2', origen_tipo: 'seguimiento', id_origen: 'seg1', descripcion: 'Dado de baja', activo: false },
+    { id: 'c3', origen_tipo: 'seguimiento', id_origen: 'seg3', descripcion: 'De otra secretaría' },
+    { id: 'c4', origen_tipo: 'mesa', id_origen: 'seg1', descripcion: 'Es de una mesa, no del seguimiento' },
+    { id: 'c5', origen_tipo: 'seguimiento', id_origen: 'seg4', descripcion: 'De un seguimiento dado de baja' },
+  ],
+};
+
+test('compromisosParaActa: sólo los activos del seguimiento realizado de esa área y fecha', () => {
+  const r = compromisosParaActa(bdPortal, { area: 'Ambiente y Servicios Públicos', fecha: '2026-11-27' });
+  assert.equal(r.area, AREA);
+  assert.deepEqual(r.compromisos.map((c) => c.id), ['c1']);
+});
+
+test('compromisosParaActa: la carpeta puede llamarse «Ambiente» y la secretaría «Ambiente y Servicios Públicos»', () => {
+  const r = compromisosParaActa(bdPortal, { area: 'Ambiente', fecha: '2026-11-27' });
+  assert.deepEqual(r.compromisos.map((c) => c.id), ['c1']);
+});
+
+test('compromisosParaActa: sin seguimiento de esa fecha, o de un seguimiento sólo agendado, no hay acta', () => {
+  assert.deepEqual(compromisosParaActa(bdPortal, { area: AREA, fecha: '2026-12-10' }), { area: '', compromisos: [] });
+  assert.deepEqual(compromisosParaActa(bdPortal, { area: AREA, fecha: '2026-01-01' }), { area: '', compromisos: [] });
+  assert.deepEqual(compromisosParaActa(bdPortal, { area: '', fecha: '2026-11-27' }), { area: '', compromisos: [] });
 });
 
 test('ignora filas vacías y una unidad que ya no existe cae bajo la secretaría', () => {

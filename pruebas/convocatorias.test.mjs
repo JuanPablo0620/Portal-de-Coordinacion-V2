@@ -308,3 +308,40 @@ test('si otro integrante ya preparó la PPT para esa fecha, la reconsulta evita 
   assert.equal(existente.id, presentacion.id);
   assert.deepEqual(metodos, ['GET']);
 });
+
+/* ── Acta de compromisos creada desde el portal ─────────────────────── */
+
+const MATERIALES_ACTA = { carpetaCompromisos: 'carpeta-compromisos-prueba' };
+const BYTES_ACTA = new Uint8Array([80, 75, 3, 4, 1, 2, 3]);
+
+test('crearActa sube el .docx a la carpeta Compromisos, con su fecha como marca', async () => {
+  const llamadas = [];
+  const c = cliente(async (url, opciones) => {
+    llamadas.push({ url, opciones });
+    if (url.includes('/upload/')) return respuesta({ id: 'acta-nueva', name: 'Compromisos Salud 02/12.docx', mimeType: MIME_DOCX });
+    return respuesta({ files: [{ id: 'vieja', name: '05. Compromisos Salud 07/10.docx', mimeType: MIME_DOCX }] });
+  });
+  const creada = await c.crearActa(MATERIALES_ACTA, 'Compromisos Salud 02/12.docx', BYTES_ACTA, '2026-12-02');
+  assert.equal(creada.id, 'acta-nueva');
+  const subida = llamadas.find((l) => l.url.includes('/upload/'));
+  assert.equal(subida.opciones.method, 'POST');
+  assert.match(subida.url, /supportsAllDrives=true/);
+  assert.match(subida.opciones.body, /"parents":\["carpeta-compromisos-prueba"\]/);
+  assert.match(subida.opciones.body, /"actaPortal":"carpeta-compromisos-prueba:2026-12-02"/);
+  assert.match(subida.opciones.body, new RegExp(btoa(String.fromCharCode(...BYTES_ACTA))));
+});
+
+test('crearActa no duplica: si ya hay un documento de esa fecha, no escribe nada', async () => {
+  const metodos = [];
+  const c = cliente(async (url, opciones) => {
+    metodos.push(opciones.method);
+    return respuesta({ files: [{ id: 'ya', name: 'Compromisos Salud 02/12', mimeType: MIME_DOC }] });
+  });
+  await assert.rejects(c.crearActa(MATERIALES_ACTA, 'Compromisos Salud 02/12.docx', BYTES_ACTA, '2026-12-02'), /Ya hay un documento de compromisos del 02\/12/);
+  assert.deepEqual(metodos, ['GET']);
+});
+
+test('crearActa avisa si Google no devuelve el id del archivo creado', async () => {
+  const c = cliente(async (url) => (url.includes('/upload/') ? respuesta({}) : respuesta({ files: [] })));
+  await assert.rejects(c.crearActa(MATERIALES_ACTA, 'Compromisos Salud 02/12.docx', BYTES_ACTA, '2026-12-02'), /no confirmó/);
+});

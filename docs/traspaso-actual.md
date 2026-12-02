@@ -27,30 +27,45 @@ que el otro no puede deducir leyendo el repo.
 
 ## 1. Dónde está parado el portal
 
-### Seguimiento: acta de compromisos y borrador de mail (02/12, rama `feat/acta-compromisos`, sin mergear)
+### Seguimiento: el acta de compromisos se crea desde el portal (02/12, rama `feat/acta-en-drive`, sin mergear)
 
-En Cargar nuevo seguimiento hay un botón nuevo, **«Guardar y preparar mail»**:
-guarda como siempre, descarga el acta de compromisos en Word y abre un borrador
-en Gmail con los compromisos numerados. Reemplaza el acta que hoy se arma a mano
-en Docs y se manda a los asistentes (carpeta `01. Compromisos` de cada área).
+El acta de compromisos que hoy se escribe a mano en Docs ahora puede salir del
+portal, en dos lugares:
+
+1. **«Guardar y descargar acta»** en Cargar nuevo seguimiento: guarda como
+   siempre y baja el .docx, para revisarlo o compartirlo.
+2. **«Crear el acta desde el portal»** dentro de «Enviar compromisos»: aparece si
+   en la carpeta Compromisos de la secretaría NO hay un documento con la fecha de
+   la reunión y el portal tiene un seguimiento realizado de esa área y fecha con
+   compromisos. Sube el .docx a esa carpeta (nombre `Compromisos <Área> dd/mm.docx`)
+   y lo deja elegido; después «Preparar envío» sigue igual que siempre (PDF,
+   destinatarios del Calendar, firma, borrador de Gmail).
 
 Lo que no se deduce del diff:
 
-1. **El Word no se arma desde cero.** `src/assets/base-acta.docx` es un acta real
+1. **Primero estuvo en la rama `feat/acta-compromisos` (ya en `main`)** un botón
+   «Guardar y preparar mail» que abría Gmail por su cuenta. Se superponía con
+   «Enviar compromisos», que ya hacía eso mejor, y se sacó en esta rama.
+2. **El Word no se arma desde cero.** `src/assets/base-acta.docx` es un acta real
    del Drive con el cuerpo vaciado y un marcador `@@CUERPO@@`. Trae Montserrat
    incrustada y el membrete. Para cambiar membrete o tipografía hay que rehacer
-   la base desde un acta nueva, no tocar el código. Dependencia nueva: `jszip`.
-2. **Sin «Tema».** Las actas del Drive escriben `Tema | acción`; el portal no
+   la base desde un acta nueva, no tocar el código. Dependencia: `jszip`.
+3. **`crearActa` no duplica.** Reconsulta la carpeta antes de escribir y se niega si
+   ya hay un documento de esa fecha (dos actas del mismo día harían que
+   `compromisoDeLaReunion` no pueda proponer ninguna).
+4. **Sin «Tema».** Las actas del Drive escriben `Tema | acción`; el portal no
    tiene ese campo y se decidió no agregarlo todavía (toca el esquema de
    Supabase). Si se retoma, el candidato es el nombre del proyecto vinculado.
-3. **El mail no sale del portal.** Gmail no acepta adjuntos por URL: el acta se
-   descarga y se adjunta a mano. El destinatario queda vacío porque
-   `participantes` guarda nombres, no mails.
-4. **La pestaña de Gmail se abre en el mismo clic**, antes de los `await`, para
-   que el navegador no la bloquee. No se probó todavía en un navegador real.
+5. **Permisos de Google:** no hace falta nada nuevo, el portal ya pide `auth/drive`.
+6. **Cómo se elige el seguimiento del portal:** por área (comparada sin el prefijo
+   «Secretaría de», sin tildes, y aceptando que una sea el comienzo de la otra) y
+   por fecha EXACTA de la reunión del Calendar. Si el seguimiento se cargó en el
+   portal con otra fecha, el botón no aparece y el modal lo avisa.
 
-Pendiente: que JP abra una muestra en Word y pruebe el botón con un seguimiento
-de prueba. Una segunda etapa posible es una skill que suba el acta al Drive.
+Pendiente: probar el flujo completo con Google real (conectar, buscar carpetas,
+crear el acta, preparar el envío). Lo cubren tests con Google simulado, pero no
+se probó en un navegador. Conviene hacerlo con un seguimiento de prueba y borrar
+el acta de la carpeta Compromisos después.
 
 ### Eventos: calendario «estilo oficina» (30/11)
 
