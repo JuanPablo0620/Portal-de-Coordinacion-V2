@@ -145,3 +145,9 @@ test('unir: lo repetido no se cuenta dos veces y lo que falta en el sheet se sum
   );
   assert.equal(mismo.length, 1);
 });
+
+test('un punto mal ubicado del My Maps se corrige, salvo que el área ya lo haya movido', () => {
+  const punto = (lng, lat) => leerKmlReclamos(`<kml>${lugar('Ricchieri y San Ignacio', lng, lat, {})}</kml>`)[0];
+  assert.equal(punto(-58.56412, -34.63904).lat, -34.624545);
+  assert.equal(punto(-58.5391, -34.6246).lat, -34.6246);
+});

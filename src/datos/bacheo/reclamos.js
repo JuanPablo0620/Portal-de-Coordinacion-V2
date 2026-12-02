@@ -28,6 +28,23 @@ export const ESTADOS_RECLAMO = Object.freeze({
   sin_trabajo: 'Sin trabajo en el período',
 });
 
+/**
+ * Puntos del My Maps mal ubicados, corregidos acá porque el mapa es del área.
+ * La corrección vale solo mientras el punto siga donde estaba (`lat`, `lng`): si
+ * el área lo mueve, manda el My Maps. Coordenadas nuevas: esquina del Geoportal.
+ */
+const CORRECCIONES_MY_MAPS = [
+  // Caía 845 m fuera del partido (02/12/2026).
+  { ubicacion: 'Ricchieri y San Ignacio', lat: -34.63904, lng: -58.56412, a: { lat: -34.624545, lng: -58.539022 } },
+];
+
+function corregido(r) {
+  const c = CORRECCIONES_MY_MAPS.find(
+    (x) => x.ubicacion === r.ubicacion && Math.abs(x.lat - r.lat) < 1e-4 && Math.abs(x.lng - r.lng) < 1e-4,
+  );
+  return c ? { ...r, ...c.a, precision: 'Esquina', nota: 'Ubicación corregida en el portal.' } : r;
+}
+
 const ENTIDADES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
 function texto(crudo = '') {
@@ -78,7 +95,7 @@ export function leerKmlReclamos(kml) {
       lng,
     });
   }
-  return agruparMismoPunto(reclamos);
+  return agruparMismoPunto(reclamos.map(corregido));
 }
 
 /**
