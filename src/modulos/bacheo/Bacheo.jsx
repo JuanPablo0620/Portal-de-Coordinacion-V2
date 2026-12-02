@@ -10,10 +10,10 @@
  * mapa, lo atenúa, para que se siga viendo dónde se trabajó o se va a
  * trabajar.
  *
- * La capa de reclamos (segunda etapa, 20/11/2026) se lee en vivo del My Maps
- * del área y se cruza con los trabajos del período que se está mirando. Si el
- * My Maps no responde, la programación se ve igual: los reclamos son una capa
- * encima, no una condición.
+ * La capa de reclamos junta dos fuentes: los del sheet Escucha Activa (tabla
+ * `bacheo_reclamos`) y el My Maps del área, en vivo. Se ven TODOS, tengan o no
+ * trabajo y haya o no programación cargada en el período. Si una fuente falla,
+ * queda la otra; si fallan las dos, la programación se ve igual.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -23,7 +23,7 @@ import { Aviso, Boton, BotonAlternable, Metrica, Vacio } from '../../componentes
 import { MapaLeaflet } from '../../componentes/MapaLeaflet.jsx';
 import { puedeEscribir, useRol } from '../../estado/sesion.js';
 import { hoyISO } from '../../datos/tiempo.js';
-import { bacheoDisponible, listarSemanas, trabajosDeSemana } from '../../datos/supabaseBacheo.js';
+import { bacheoDisponible, listarSemanas, reclamosDelSheet, trabajosDeSemana } from '../../datos/supabaseBacheo.js';
 import { ETIQUETAS_TIPO } from '../../datos/bacheo/programacion.js';
 import { verticesDe } from '../../datos/bacheo/geometria.js';
 import {
@@ -50,7 +50,7 @@ import {
   semanasFaltantes,
 } from '../../datos/bacheo/periodo.js';
 import { enlaceMyMaps, leerReclamos, reclamosDisponibles } from '../../datos/reclamosBacheo.js';
-import { ESTADOS_RECLAMO, cruzarReclamos, reclamosPorTrabajo, resumenReclamos } from '../../datos/bacheo/reclamos.js';
+import { ESTADOS_RECLAMO, cruzarReclamos, reclamosPorTrabajo, resumenReclamos, unirReclamos } from '../../datos/bacheo/reclamos.js';
 import {
   PREFIJO_RECLAMO,
   encuadreDe,
@@ -83,15 +83,19 @@ export default function Bacheo() {
   // Trabajos ya leídos, por id de semana: volver a un período visto no vuelve a pedir nada.
   const memoria = useRef(new Map());
   const [reclamos, setReclamos] = useState(null);
-  const [errorReclamos, setErrorReclamos] = useState(null);
+  const [errorReclamos, setErrorReclamos] = useState([]);
+  const [reclamoElegido, setReclamoElegido] = useState(null);
   const [verReclamos, setVerReclamos] = useState(true);
 
   useEffect(() => {
-    if (!reclamosDisponibles()) return undefined;
     let vivo = true;
-    leerReclamos()
-      .then((r) => vivo && setReclamos(r))
-      .catch((e) => vivo && setErrorReclamos(e));
+    Promise.allSettled([reclamosDelSheet(), reclamosDisponibles() ? leerReclamos() : []]).then(([sheet, myMaps]) => {
+      if (!vivo) return;
+      setReclamos(unirReclamos(sheet.value ?? [], myMaps.value ?? []));
+      setErrorReclamos(
+        [sheet.reason && ['del sheet', sheet.reason], myMaps.reason && ['del My Maps', myMaps.reason]].filter(Boolean),
+      );
+    });
     return () => {
       vivo = false;
     };
@@ -130,6 +134,7 @@ export default function Bacheo() {
   useEffect(() => {
     setFoco('');
     setSeleccion(null);
+    setReclamoElegido(null);
     if (!periodo || !semanas) {
       setPorSemana([]);
       return undefined;
@@ -200,23 +205,32 @@ export default function Bacheo() {
   );
   // Clic en un reclamo: se elige el trabajo que lo atiende. Uno sin trabajo no
   // tiene nada que elegir (el tooltip ya dice qué es).
+  const elegirTrabajo = (id) => {
+    setReclamoElegido(null);
+    setSeleccion(id);
+  };
   const alSeleccionar = (id) => {
     if (id.startsWith(PREFIJO_RECLAMO)) {
       const r = cruzados.find((x) => `${PREFIJO_RECLAMO}${x.id}` === id);
       const destino = r?.trabajos[0]?.id;
-      if (destino) setSeleccion(destino);
+      if (destino) elegirTrabajo(destino);
       return;
     }
-    setSeleccion(id === seleccion ? null : id);
+    elegirTrabajo(id === seleccion ? null : id);
   };
   const grupos = useMemo(() => agruparPorLocalidad(visibles), [visibles]);
   const resumen = resumenSemana(visibles);
   const elegido = trabajos.find((t) => t.id === seleccion) ?? null;
   const encuadre = useMemo(
-    () => (elegido ? verticesDe(elegido.geometria) : encuadreDe(enMapa)),
+    () => {
+      if (reclamoElegido) return [{ lat: reclamoElegido.lat, lng: reclamoElegido.lng }];
+      if (elegido) return verticesDe(elegido.geometria);
+      const delTrabajo = encuadreDe(enMapa);
+      return delTrabajo.length ? delTrabajo : cruzados.map(({ lat, lng }) => ({ lat, lng }));
+    },
     // Se re-encuadra al cambiar de período o de trabajo elegido, no con cada filtro.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clavePeriodo, seleccion, trabajos],
+    [clavePeriodo, seleccion, trabajos, reclamoElegido, reclamos],
   );
   const novedades = !periodo
     ? []
@@ -292,7 +306,7 @@ export default function Bacheo() {
           />
         )}
 
-        {porSemana.length > 0 && (
+        {(porSemana.length > 0 || cruzados.length > 0) && (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Metrica
@@ -374,12 +388,11 @@ export default function Bacheo() {
                 )}
               </div>
               {capaReclamos && <ResumenReclamos cruzados={cruzados} esSemana={esSemana} />}
-              {errorReclamos && (
-                <p className="text-xs text-tenue">
-                  No se pudieron leer los reclamos del My Maps ({String(errorReclamos.message ?? errorReclamos)}). La
-                  programación se ve igual.
+              {errorReclamos.map(([fuente, e]) => (
+                <p key={fuente} className="text-xs text-tenue">
+                  No se pudieron leer los reclamos {fuente} ({String(e.message ?? e)}). La programación se ve igual.
                 </p>
-              )}
+              ))}
             </div>
 
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -407,7 +420,16 @@ export default function Bacheo() {
                     <ReclamosAlcanzados
                       cruzados={cruzados}
                       trabajos={trabajos}
-                      alElegir={(id) => setSeleccion(id)}
+                      alElegir={elegirTrabajo}
+                    />
+                  )}
+                  {capaReclamos && (
+                    <TodosLosReclamos
+                      cruzados={cruzados}
+                      alElegir={(r) => {
+                        setSeleccion(null);
+                        setReclamoElegido(r);
+                      }}
                     />
                   )}
                   {grupos.map((g) => (
@@ -427,7 +449,7 @@ export default function Bacheo() {
                             dias={esSemana ? dias : null}
                             elegido={seleccion === t.id}
                             reclamos={capaReclamos ? porTrabajo.get(t.id) : null}
-                            alElegir={() => setSeleccion(seleccion === t.id ? null : t.id)}
+                            alElegir={() => elegirTrabajo(seleccion === t.id ? null : t.id)}
                           />
                         ))}
                       </ul>
@@ -444,24 +466,25 @@ export default function Bacheo() {
 }
 
 /**
- * Cuántos reclamos tienen trabajo, con la leyenda de los tres estados. Dice de
- * qué localidades es el My Maps: hoy cubre solo Caseros y Ciudadela, y «sin
- * trabajo» en el resto del partido no significaría nada.
+ * Cuántos reclamos tienen trabajo, con la leyenda de los estados. Dice de
+ * dónde salen y a qué fecha está el sheet, que no se lee en vivo.
  */
 function ResumenReclamos({ cruzados, esSemana }) {
   const r = resumenReclamos(cruzados);
-  const localidades = [...new Set(cruzados.map((x) => x.localidad).filter(Boolean))].sort();
+  const delSheet = cruzados.filter((x) => x.fuente === 'sheet');
+  const soloMyMaps = cruzados.length - delSheet.length;
   const enlace = enlaceMyMaps();
   const muestras = {
     con_trabajo: 'h-2.5 w-2.5 bg-tinta',
-    cerca: 'h-2.5 w-2.5 border-2 border-tinta bg-card',
     sin_trabajo: 'h-2 w-2 bg-sindato',
   };
   const sinTrabajo = esSemana ? 'sin trabajo esta semana' : 'sin trabajo en el período';
   return (
     <div className="flex flex-col gap-1 text-xs text-gris">
       <p>
-        {plural(r.total, 'reclamo', 'reclamos')} en {plural(cruzados.length, 'punto', 'puntos')} del{' '}
+        {plural(r.total, 'reclamo', 'reclamos')} en {plural(cruzados.length, 'punto', 'puntos')}:{' '}
+        {delSheet.length > 0 && `${delSheet.length} del sheet Escucha Activa (al ${diaYMes(delSheet[0].fuente_al)}) y `}
+        {soloMyMaps} {delSheet.length > 0 ? 'que están solo en el' : 'del'}{' '}
         {enlace ? (
           <a href={enlace} target="_blank" rel="noreferrer" className="text-acento underline">
             My Maps de Bacheo
@@ -469,7 +492,7 @@ function ResumenReclamos({ cruzados, esSemana }) {
         ) : (
           'My Maps de Bacheo'
         )}
-        {localidades.length > 0 && ` (solo ${localidades.join(' y ')})`}.
+        .
       </p>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {Object.keys(ESTADOS_RECLAMO).map((e) => (
@@ -489,19 +512,19 @@ function ResumenReclamos({ cruzados, esSemana }) {
 /**
  * Los reclamos que algún trabajo alcanza, con el trabajo al lado. Es la
  * versión en texto de la capa (no todo el mundo lee un mapa) y la lista que
- * Coordinación chequea con el área: los «cerca» son los que hay que confirmar.
+ * Coordinación chequea con el área.
  */
 function ReclamosAlcanzados({ cruzados, trabajos, alElegir }) {
   const alcanzados = cruzados
     .filter((r) => r.estado !== 'sin_trabajo')
-    .sort((a, b) => (a.estado === b.estado ? a.ubicacion.localeCompare(b.ubicacion) : a.estado === 'con_trabajo' ? -1 : 1));
+    .sort((a, b) => a.ubicacion.localeCompare(b.ubicacion));
   if (!alcanzados.length) return null;
   const porId = new Map(trabajos.map((t) => [t.id, t]));
   const total = alcanzados.reduce((s, r) => s + r.cantidad, 0);
   return (
     <details className="rounded-card border border-borde bg-card">
       <summary className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm font-semibold text-tinta">
-        <span>Reclamos con trabajo cerca</span>
+        <span>Reclamos con trabajo a 200 m o menos</span>
         <span className="text-xs font-normal text-tenue">{plural(total, 'reclamo', 'reclamos')}</span>
       </summary>
       <ul className="flex flex-col border-t border-borde">
@@ -519,7 +542,7 @@ function ReclamosAlcanzados({ cruzados, trabajos, alElegir }) {
                   {r.cantidad > 1 && <span className="font-normal text-gris"> · {r.cantidad} reclamos</span>}
                 </span>
                 <span className="text-xs text-gris">{r.reclamo}</span>
-                <span className={`text-xs ${r.estado === 'cerca' ? 'text-proximo-texto' : 'text-gris'}`}>
+                <span className="text-xs text-gris">
                   {ESTADOS_RECLAMO[r.estado]}
                   {t ? `: ${t.descripcion}` : ''}
                   {r.trabajos[0].metros > 0 ? ` (a ${r.trabajos[0].metros} m)` : ''}
@@ -529,6 +552,51 @@ function ReclamosAlcanzados({ cruzados, trabajos, alElegir }) {
           );
         })}
       </ul>
+    </details>
+  );
+}
+
+/** Todos los reclamos, por localidad. Clic: el mapa va al punto. */
+function TodosLosReclamos({ cruzados, alElegir }) {
+  const porLocalidad = new Map();
+  for (const r of cruzados) {
+    const l = r.localidad || 'Sin localidad';
+    porLocalidad.set(l, [...(porLocalidad.get(l) ?? []), r]);
+  }
+  return (
+    <details className="rounded-card border border-borde bg-card">
+      <summary className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm font-semibold text-tinta">
+        <span>Todos los reclamos</span>
+        <span className="text-xs font-normal text-tenue">{plural(cruzados.length, 'punto', 'puntos')}</span>
+      </summary>
+      {[...porLocalidad]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([localidad, lista]) => (
+          <div key={localidad} className="border-t border-borde">
+            <p className="px-3 pt-2 text-xs font-semibold text-gris">
+              {localidad} · {plural(lista.length, 'punto', 'puntos')}
+            </p>
+            <ul>
+              {[...lista]
+                .sort((a, b) => a.ubicacion.localeCompare(b.ubicacion))
+                .map((r) => (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      onClick={() => alElegir(r)}
+                      className="flex w-full flex-col px-3 py-1.5 text-left transition hover:bg-paper"
+                    >
+                      <span className="text-sm text-tinta">
+                        {r.ubicacion}
+                        {r.cantidad > 1 && <span className="text-gris"> · {r.cantidad} reclamos</span>}
+                      </span>
+                      <span className="text-xs text-gris">{ESTADOS_RECLAMO[r.estado]}</span>
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        ))}
     </details>
   );
 }
@@ -589,12 +657,7 @@ function FilaTrabajo({ trabajo: t, dias, elegido, alElegir, reclamos }) {
           )}
           {reclamos && (
             <span className="text-xs font-medium text-tinta">
-              {[
-                reclamos.con_trabajo ? plural(reclamos.con_trabajo, 'reclamo en el lugar', 'reclamos en el lugar') : '',
-                reclamos.cerca ? `${reclamos.cerca} cerca, a verificar` : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {reclamos.con_trabajo > 0 && `${plural(reclamos.con_trabajo, 'reclamo', 'reclamos')} a 200 m o menos`}
             </span>
           )}
           {(t.novedades ?? []).map((n) => (

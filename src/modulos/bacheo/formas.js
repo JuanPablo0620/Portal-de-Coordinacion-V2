@@ -45,18 +45,20 @@ export function formasDeTrabajos(trabajos, { fecha = '', foco = null, idClave = 
 /** Prefijo del id de forma de un reclamo: el clic lo distingue de un trabajo. */
 export const PREFIJO_RECLAMO = 'reclamo:';
 
-const RADIO_RECLAMO = { con_trabajo: 6, cerca: 6, sin_trabajo: 4 };
+const esAproximado = (r) => /aprox|sin altura|punto referencial/i.test(`${r.precision ?? ''} ${r.ubicacion}`);
+
+const RADIO_RECLAMO = { con_trabajo: 6, sin_trabajo: 5 };
 
 /**
- * Reclamos del My Maps → formas. Van en tinta neutra y no en un color de
+ * Reclamos (sheet y My Maps) → formas. Van en tinta neutra y no en un color de
  * serie: los ocho ya son los tipos de trabajo, y un reclamo no es un trabajo.
- * El estado se lee por la FORMA y no por el color (relleno, anillo, punto
- * chico), así se distingue también en blanco y negro o con daltonismo. Los
+ * El estado se lee por la FORMA y no por el color (punto grande
+ * oscuro o chico gris), así se distingue también en blanco y negro o con daltonismo. Los
  * que no tienen trabajo van chicos y grises: son la mayoría y no tienen que
  * tapar la programación.
  */
 export function formasDeReclamos(cruzados) {
-  const orden = { sin_trabajo: 0, cerca: 1, con_trabajo: 2 };
+  const orden = { sin_trabajo: 0, con_trabajo: 1 };
   return [...cruzados]
     .sort((a, b) => orden[a.estado] - orden[b.estado])
     .map((r) => ({
@@ -65,7 +67,7 @@ export function formasDeReclamos(cruzados) {
       puntos: { lat: r.lat, lng: r.lng },
       radio: RADIO_RECLAMO[r.estado],
       clase: `bacheo-reclamo bacheo-reclamo-${r.estado}`,
-      titulo: `${r.ubicacion} · ${r.cantidad === 1 ? '1 reclamo' : `${r.cantidad} reclamos`} · ${ESTADOS_RECLAMO[r.estado]}`,
+      titulo: `${r.ubicacion} · ${r.cantidad === 1 ? '1 reclamo' : `${r.cantidad} reclamos`} · ${ESTADOS_RECLAMO[r.estado]}${esAproximado(r) ? ' · ubicación aproximada' : ''}`,
     }));
 }
 

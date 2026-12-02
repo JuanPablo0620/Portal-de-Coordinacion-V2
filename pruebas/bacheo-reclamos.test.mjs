@@ -5,9 +5,7 @@
  * exporta el My Maps del área: CDATA en la descripción, columnas con tilde y
  * «Reclamos en el mismo punto» como número decimal («3.0»).
  *
- * El cruce se validó el 20/11/2026 contra el mapa de afuera del portal
- * (semana del 16/11, 157 puntos, 22 trabajos ubicados): mismo estado en los
- * 157. Estas pruebas fijan los bordes de la regla de metros.
+ * Estas pruebas fijan los bordes de la regla de metros.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,6 +16,7 @@ import {
   leerKmlReclamos,
   reclamosPorTrabajo,
   resumenReclamos,
+  unirReclamos,
 } from '../src/datos/bacheo/reclamos.js';
 
 const lugar = (nombre, lng, lat, datos) => `
@@ -61,7 +60,7 @@ test('lee los puntos del My Maps con sus columnas y descarta lo que no es punto'
       reporte: 'VP-1/1',
       precision: 'Esquina',
       nota: '',
-      cantidad: 3,
+      cantidad: 1,
       lat: -34.6,
       lng: -58.56,
     },
@@ -88,35 +87,61 @@ test('distancia en metros a esquina, tramo y cuadrante', () => {
   assert.equal(distanciaATrabajo(base, null), null);
 });
 
-test('los bordes de la regla: 25 m de esquina, 15 m de tramo, adentro del cuadrante, y 50 m más para «cerca»', () => {
+test('los bordes de la regla: 200 m de la esquina, el tramo o el borde del cuadrante', () => {
   const estado = (punto, geometria) => cruzarReclamos([{ ...punto, cantidad: 1 }], [{ id: 't', geometria }])[0].estado;
-  assert.equal(estado(corrido(24), esquina), 'con_trabajo');
-  assert.equal(estado(corrido(26), esquina), 'cerca');
-  assert.equal(estado(corrido(74), esquina), 'cerca');
-  assert.equal(estado(corrido(76), esquina), 'sin_trabajo');
-  assert.equal(estado(corrido(14), tramo), 'con_trabajo');
-  assert.equal(estado(corrido(16), tramo), 'cerca');
-  assert.equal(estado(corrido(66), tramo), 'sin_trabajo');
+  for (const geometria of [esquina, tramo]) {
+    assert.equal(estado(corrido(199), geometria), 'con_trabajo');
+    assert.equal(estado(corrido(201), geometria), 'sin_trabajo');
+  }
   // El cuadrante llega a 0,001° (unos 92 m) al este del centro.
   assert.equal(estado(corrido(80), cuadrante), 'con_trabajo');
-  assert.equal(estado(corrido(130), cuadrante), 'cerca');
-  assert.equal(estado(corrido(150), cuadrante), 'sin_trabajo');
+  assert.equal(estado(corrido(290), cuadrante), 'con_trabajo');
+  assert.equal(estado(corrido(294), cuadrante), 'sin_trabajo');
 });
 
-test('un reclamo toma el estado más firme y se cuenta en cada trabajo que lo alcanza', () => {
+test('un reclamo cuenta en cada trabajo que lo alcanza, del más cercano al más lejano', () => {
   const trabajos = [
-    { id: 'lejos', geometria: { type: 'Point', coordinates: [corrido(40).lng, base.lat] } },
+    { id: 'lejos', geometria: { type: 'Point', coordinates: [corrido(140).lng, base.lat] } },
     { id: 'area', geometria: cuadrante },
     { id: 'sin-ubicar', geometria: null },
   ];
   const [r] = cruzarReclamos([{ ...base, cantidad: 3 }], trabajos);
   assert.equal(r.estado, 'con_trabajo');
   assert.deepEqual(
-    r.trabajos.map((t) => [t.id, t.estado]),
-    [['area', 'con_trabajo'], ['lejos', 'cerca']],
+    r.trabajos.map((t) => [t.id, t.metros]),
+    [['area', 0], ['lejos', 140]],
   );
-  assert.deepEqual(resumenReclamos([r]), { total: 3, con_trabajo: 3, cerca: 0, sin_trabajo: 0 });
+  assert.deepEqual(resumenReclamos([r]), { total: 3, con_trabajo: 3, sin_trabajo: 0 });
   const porTrabajo = reclamosPorTrabajo([r]);
-  assert.deepEqual(porTrabajo.get('area'), { con_trabajo: 3, cerca: 0 });
-  assert.deepEqual(porTrabajo.get('lejos'), { con_trabajo: 0, cerca: 3 });
+  assert.deepEqual(porTrabajo.get('area'), { con_trabajo: 3 });
+  assert.deepEqual(porTrabajo.get('lejos'), { con_trabajo: 3 });
+});
+
+test('renglones del My Maps en el mismo punto: un punto, y se cuentan los renglones', () => {
+  const fila = lugar('Calle Tres', -58.55, -34.6, { 'Reclamos en el mismo punto': '2.0' });
+  const r = leerKmlReclamos(`<kml>${fila}${fila}</kml>`);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].cantidad, 2);
+});
+
+test('unir: lo repetido no se cuenta dos veces y lo que falta en el sheet se suma', () => {
+  const sheet = [{ ...base, id: 's', cantidad: 2 }];
+  const myMaps = [
+    { ...corrido(20), id: 'a', cantidad: 1 },
+    { ...corrido(-20), id: 'b', cantidad: 2 },
+    { ...corrido(40), id: 'c', cantidad: 1 },
+  ];
+  const r = unirReclamos(sheet, myMaps);
+  assert.deepEqual(
+    r.map((x) => [x.id, x.fuente, x.cantidad]),
+    [['s', 'sheet', 3], ['c', 'mymaps', 1]],
+  );
+  assert.deepEqual(unirReclamos([], myMaps).map((x) => x.id), ['a', 'b', 'c']);
+  assert.equal(sheet[0].cantidad, 2);
+  // Mismo lugar escrito igual, ubicado distinto por cada fuente: uno solo.
+  const mismo = unirReclamos(
+    [{ ...base, id: 's', ubicacion: 'Álzaga y Roca', cantidad: 1 }],
+    [{ ...corrido(300), id: 'a', ubicacion: 'Roca y Alzaga', cantidad: 1 }],
+  );
+  assert.equal(mismo.length, 1);
 });

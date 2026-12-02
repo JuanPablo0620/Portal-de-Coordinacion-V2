@@ -11,27 +11,20 @@
  * El id del mapa va en `VITE_MYMAPS_RECLAMOS_BACHEO` y no en el código porque
  * el repositorio es público y el historial no se borra.
  *
- * El cruce reproduce el de `actualizar_mapa_bacheo.py` (el mapa de afuera),
- * que a su vez reproduce el de la maqueta de Tomás del 02/11. Si se cambian los
- * metros, el portal y el mapa de afuera dejan de dar lo mismo:
- *  - «Con trabajo»: dentro del cuadrante, a 15 m o menos del tramo o a 25 m o
- *    menos de la esquina.
- *  - «Cerca, verificar»: hasta 50 m más allá de eso. Un reclamo ubicado por
- *    «calle, sin altura» puede caer a 40 m del bache real.
+ * Regla del cruce (Tomás, 02/12/2026): un trabajo atiende un reclamo si está a
+ * 200 m o menos del cuadrante, tramo o esquina. Es la misma del sheet «Seguimiento
+ * Bacheo»: si se cambia acá, hay que cambiarla allá (`RADIO_M` en `seguimiento.py`).
  *
  * Este archivo es lógica pura (sin DOM): el KML se lee con expresiones
  * regulares y no con DOMParser para que las pruebas corran en Node.
  */
 import { aFormaMapa, contiene } from './geometria.js';
 
-/** Metros que cuentan como «con trabajo», según la forma del trabajo. */
-export const METROS_CON_TRABAJO = Object.freeze({ poligono: 0, linea: 15, punto: 25 });
-/** Metros de tolerancia extra para «cerca, verificar». */
-export const METROS_CERCA = 50;
+/** Metros hasta los que un trabajo atiende un reclamo, sea área, tramo o esquina. */
+export const METROS_CON_TRABAJO = 200;
 
 export const ESTADOS_RECLAMO = Object.freeze({
-  con_trabajo: 'Con trabajo programado',
-  cerca: 'Cerca, a verificar',
+  con_trabajo: 'Con trabajo a 200 m o menos',
   sin_trabajo: 'Sin trabajo en el período',
 });
 
@@ -72,7 +65,6 @@ export function leerKmlReclamos(kml) {
       datos[texto(nombre).normalize('NFC').toLowerCase()] = etiqueta(cuerpo, 'value');
     }
     const nombre = etiqueta(bloque, 'name');
-    const cantidad = Math.round(Number(datos['reclamos en el mismo punto']));
     reclamos.push({
       id: `reclamo-${reclamos.length + 1}`,
       ubicacion: datos['ubicación'] || nombre,
@@ -81,12 +73,67 @@ export function leerKmlReclamos(kml) {
       reporte: datos['n° de reporte'] ?? '',
       precision: datos['precisión'] ?? '',
       nota: datos.nota ?? '',
-      cantidad: Number.isFinite(cantidad) && cantidad > 0 ? cantidad : 1,
+      cantidad: 1,
       lat,
       lng,
     });
   }
-  return reclamos;
+  return agruparMismoPunto(reclamos);
+}
+
+/**
+ * En el My Maps cada renglón es UN reclamo, y «Reclamos en el mismo punto»
+ * repite el total en todos los renglones de ese punto (Ángel Pini: cinco
+ * renglones que dicen 5). Sumar esa columna contaba 269 donde hay 157: se
+ * cuentan los renglones.
+ */
+function agruparMismoPunto(reclamos) {
+  const porPunto = new Map();
+  for (const r of reclamos) {
+    const clave = `${r.lat},${r.lng}`;
+    const previo = porPunto.get(clave);
+    if (!previo) porPunto.set(clave, { ...r });
+    else {
+      previo.cantidad += r.cantidad;
+      if (r.reclamo && !previo.reclamo.split(' / ').includes(r.reclamo)) {
+        previo.reclamo = [previo.reclamo, r.reclamo].filter(Boolean).join(' / ');
+      }
+    }
+  }
+  return [...porPunto.values()];
+}
+
+/** Dos puntos a menos de esto son la misma esquina aunque vengan de dos fuentes. */
+export const METROS_MISMO_PUNTO = 30;
+/** Con el mismo nombre escrito se aceptan ubicaciones más separadas (cada fuente ubicó por su lado). */
+export const METROS_MISMO_NOMBRE = 1000;
+
+const nombreComparable = (s) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' y ').sort().join(' y ');
+
+/**
+ * Los reclamos del sheet más los del My Maps que el sheet no tiene. El mismo
+ * reclamo suele estar en los dos: si hay un punto del sheet a 30 m o menos, o con
+ * el mismo nombre en la zona, se queda uno solo, con la cantidad mayor (no la suma, que lo contaría dos veces).
+ */
+export function unirReclamos(delSheet, delMyMaps) {
+  const unidos = delSheet.map((r) => ({ ...r, fuente: 'sheet' }));
+  const base = unidos.map((r) => ({ r, p: aMetros(r), nombre: nombreComparable(r.ubicacion ?? '') }));
+  const solapados = new Map();
+  for (const m of delMyMaps) {
+    const q = aMetros(m);
+    const nombre = nombreComparable(m.ubicacion ?? '');
+    let cerca = null;
+    for (const b of base) {
+      const metros = Math.hypot(b.p.x - q.x, b.p.y - q.y);
+      const tope = nombre && nombre === b.nombre ? METROS_MISMO_NOMBRE : METROS_MISMO_PUNTO;
+      if (metros <= tope && (!cerca || metros < cerca.metros)) cerca = { ...b, metros };
+    }
+    if (cerca) solapados.set(cerca.r, (solapados.get(cerca.r) ?? 0) + m.cantidad);
+    else unidos.push({ ...m, fuente: 'mymaps' });
+  }
+  for (const [r, n] of solapados) r.cantidad = Math.max(r.cantidad, n);
+  return unidos;
 }
 
 /* Grados → metros con una proyección plana centrada en el partido. A esta
@@ -142,18 +189,16 @@ export function cruzarReclamos(reclamos, trabajos) {
     for (const t of trabajos) {
       const d = distanciaATrabajo(r, t.geometria);
       if (!d) continue;
-      const tope = METROS_CON_TRABAJO[d.forma];
-      if (d.metros <= tope) alcanzan.push({ id: t.id, estado: 'con_trabajo', metros: Math.round(d.metros) });
-      else if (d.metros <= tope + METROS_CERCA) alcanzan.push({ id: t.id, estado: 'cerca', metros: Math.round(d.metros) });
+      if (d.metros <= METROS_CON_TRABAJO) alcanzan.push({ id: t.id, estado: 'con_trabajo', metros: Math.round(d.metros) });
     }
-    alcanzan.sort((a, b) => (a.estado === b.estado ? a.metros - b.metros : a.estado === 'con_trabajo' ? -1 : 1));
+    alcanzan.sort((a, b) => a.metros - b.metros);
     return { ...r, estado: alcanzan[0]?.estado ?? 'sin_trabajo', trabajos: alcanzan };
   });
 }
 
 /** Cuántos reclamos (sumando los que comparten punto) hay en cada estado. */
 export function resumenReclamos(cruzados) {
-  const resumen = { total: 0, con_trabajo: 0, cerca: 0, sin_trabajo: 0 };
+  const resumen = { total: 0, con_trabajo: 0, sin_trabajo: 0 };
   for (const r of cruzados) {
     resumen.total += r.cantidad;
     resumen[r.estado] += r.cantidad;
@@ -162,7 +207,7 @@ export function resumenReclamos(cruzados) {
 }
 
 /**
- * Por trabajo: cuántos reclamos le caen encima y cuántos cerca. Un reclamo que
+ * Por trabajo: cuántos reclamos atiende. Un reclamo que
  * alcanza a dos trabajos (una esquina dentro de un cuadrante) cuenta en los dos:
  * la pregunta del panel es «¿este trabajo atiende reclamos?».
  */
@@ -170,7 +215,7 @@ export function reclamosPorTrabajo(cruzados) {
   const porTrabajo = new Map();
   for (const r of cruzados) {
     for (const t of r.trabajos) {
-      const cuenta = porTrabajo.get(t.id) ?? { con_trabajo: 0, cerca: 0 };
+      const cuenta = porTrabajo.get(t.id) ?? { con_trabajo: 0 };
       cuenta[t.estado] += r.cantidad;
       porTrabajo.set(t.id, cuenta);
     }

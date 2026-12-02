@@ -1,0 +1,23 @@
+# Bacheo: todos los reclamos en el mapa, y cruce a 200 m
+
+**Fecha:** 02/12/2026 · **Pidió:** Tomás · Completa `2026-11-20-reclamos-bacheo-my-maps.md`
+
+## Qué se decidió
+
+1. **El mapa muestra todos los reclamos**, con o sin trabajo y aunque el período no
+   tenga programación. Al My Maps (solo Caseros y Ciudadela) se suman los del sheet
+   Escucha Activa, en la tabla `bacheo_reclamos` (`0039`).
+2. **Un trabajo atiende un reclamo a 200 m o menos**, igual que el sheet «Seguimiento
+   Bacheo». Reemplaza 0/15/25 m y el estado «cerca».
+
+## Qué cuidar
+
+- **Los datos no van en este repo.** Los genera `exportar_portal.py` (en el otro repo)
+  como `*.local.sql`, sin nombres, teléfonos ni texto del reclamo. Las direcciones que
+  suelen ser la casa del vecino van por cuadra.
+- **No es en vivo:** hay que regenerar y correr ese SQL cada vez que cambia el sheet. El
+  mapa dice a qué fecha está.
+- **El My Maps repite el total en cada renglón** del mismo punto. Se cuentan renglones
+  (157), no la columna (daba 269).
+- El sheet de seguimiento no cuenta sellado, pintura ni elementos viales; el portal cruza
+  con todos los tipos. Por eso los totales pueden diferir.

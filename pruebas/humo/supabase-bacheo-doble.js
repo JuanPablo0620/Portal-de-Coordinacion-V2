@@ -23,6 +23,10 @@ export async function trabajosDeSemana(semanaId) {
     .sort((a, b) => a.orden - b.orden);
 }
 
+export async function reclamosDelSheet() {
+  return window.__reclamosSheet ?? [];
+}
+
 export async function cargarLugares() {
   return new Map(base().lugares.map((l) => [l.clave, l]));
 }

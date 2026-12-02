@@ -50,6 +50,30 @@ export async function trabajosDeSemana(semanaId) {
   return data ?? [];
 }
 
+/**
+ * Puntos de reclamos del sheet Escucha Activa (`0039_bacheo_reclamos.sql`).
+ * Si la tabla todavía no se creó, devuelve vacío: queda el My Maps.
+ */
+export async function reclamosDelSheet() {
+  if (!supabaseConfigurado) return [];
+  const { data, error } = await supabase
+    .from('bacheo_reclamos')
+    .select('clave, ubicacion, localidad, precision_ubicacion, cantidad, lat, lng, fuente_al')
+    .order('clave');
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') return [];
+    throw error;
+  }
+  return (data ?? []).map(({ clave, precision_ubicacion, ...r }) => ({
+    ...r,
+    id: `sheet-${clave}`,
+    precision: precision_ubicacion,
+    reclamo: '',
+    reporte: '',
+    nota: '',
+  }));
+}
+
 /** La memoria de lugares revisados, como `Map` por clave. */
 export async function cargarLugares() {
   exigirSupabase();

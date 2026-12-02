@@ -155,11 +155,11 @@ try {
 
   // 5b. Reclamos: con el My Maps, la capa y su lista; sin él, un aviso y nada más.
   if (process.env.BACHEO_RECLAMOS) {
-    const resumen = pagina.getByText(/reclamos? en \d+ puntos? del/);
+    const resumen = pagina.getByText(/reclamos? en \d+ puntos?:/);
     await resumen.waitFor({ timeout: 30000 });
     console.log(`  ${(await resumen.locator('xpath=..').innerText()).replace(/\s+/g, ' ')}`);
     assert.ok(await pagina.locator('path.bacheo-reclamo').count(), 'la capa de reclamos se dibuja');
-    const alcanzados = pagina.getByText('Reclamos con trabajo cerca');
+    const alcanzados = pagina.getByText('Reclamos con trabajo a 200 m o menos');
     if (await alcanzados.count()) await alcanzados.click();
     await pagina.waitForTimeout(400);
     await pagina.screenshot({ path: join(capturas, 'bacheo-reclamos.png'), fullPage: true });

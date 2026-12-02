@@ -31,15 +31,11 @@ claude.ai del 02/11 y el 04/11).
    El período va en la URL (`?semana=2026-11-16`, `?mes=2026-10`,
    `?trimestre=2026-T3`).
 
-7. **Reclamos** (20/11, segunda etapa): los puntos del My Maps de bacheo del área
-   se leen en vivo y se cruzan con los trabajos del período, con la misma regla
-   del mapa de afuera del portal: **con trabajo** si caen dentro del cuadrante,
-   a 15 m o menos del tramo o a 25 m o menos de la esquina; **cerca, a
-   verificar** hasta 50 m más allá. En el mapa el estado se lee por la forma
-   (relleno, anillo, punto gris chico), no solo por el color. Clic en un reclamo
-   elige el trabajo que lo atiende. El My Maps cubre solo Caseros y Ciudadela, y
-   el resumen lo dice. Fuente y por qué en vivo:
-   `docs/decisiones/2026-11-20-reclamos-bacheo-my-maps.md`.
+7. **Reclamos**: se ven **todos**, haya o no programación en el período. Salen de dos
+   fuentes: el sheet Escucha Activa (tabla `bacheo_reclamos`, sin datos personales) y
+   el My Maps del área, en vivo. Los repetidos se unen (30 m, o mismo nombre). Un
+   reclamo tiene trabajo si hay uno a 200 m o menos. Por qué:
+   `docs/decisiones/2026-12-02-todos-los-reclamos-bacheo.md`.
 
 ## Archivos
 
