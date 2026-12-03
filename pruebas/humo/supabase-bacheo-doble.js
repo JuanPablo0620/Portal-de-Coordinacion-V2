@@ -27,6 +27,11 @@ export async function reclamosDelSheet() {
   return window.__reclamosSheet ?? [];
 }
 
+export async function trabajosDesde(lunes) {
+  const ids = new Set(base().semanas.filter((s) => s.lunes >= lunes).map((s) => s.id));
+  return base().trabajos.filter((t) => ids.has(t.semana_id) && t.geometria);
+}
+
 export async function cargarLugares() {
   return new Map(base().lugares.map((l) => [l.clave, l]));
 }

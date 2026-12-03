@@ -23,7 +23,7 @@ import { Aviso, Boton, BotonAlternable, Metrica, Vacio } from '../../componentes
 import { MapaLeaflet, TRAZO_PIN } from '../../componentes/MapaLeaflet.jsx';
 import { puedeEscribir, useRol } from '../../estado/sesion.js';
 import { hoyISO } from '../../datos/tiempo.js';
-import { bacheoDisponible, listarSemanas, reclamosDelSheet, trabajosDeSemana } from '../../datos/supabaseBacheo.js';
+import { bacheoDisponible, listarSemanas, reclamosDelSheet, trabajosDeSemana, trabajosDesde } from '../../datos/supabaseBacheo.js';
 import { ETIQUETAS_TIPO } from '../../datos/bacheo/programacion.js';
 import { verticesDe } from '../../datos/bacheo/geometria.js';
 import {
@@ -50,9 +50,17 @@ import {
   semanasFaltantes,
 } from '../../datos/bacheo/periodo.js';
 import { enlaceMyMaps, leerReclamos, reclamosDisponibles } from '../../datos/reclamosBacheo.js';
-import { ESTADOS_RECLAMO, cruzarReclamos, reclamosPorTrabajo, resumenReclamos, unirReclamos } from '../../datos/bacheo/reclamos.js';
+import {
+  ESTADOS_RECLAMO,
+  LUNES_PRIMER_RECLAMO,
+  cruzarReclamos,
+  reclamosPorTrabajo,
+  resumenReclamos,
+  unirReclamos,
+} from '../../datos/bacheo/reclamos.js';
 import {
   PREFIJO_RECLAMO,
+  detalleTrabajo,
   encuadreDe,
   formasDeReclamos,
   formasDeTrabajos,
@@ -86,6 +94,7 @@ export default function Bacheo() {
   const [errorReclamos, setErrorReclamos] = useState([]);
   const [reclamoElegido, setReclamoElegido] = useState(null);
   const [verReclamos, setVerReclamos] = useState(true);
+  const [anteriores, setAnteriores] = useState([]);
   const [soloConTrabajo, setSoloConTrabajo] = useState(false);
 
   useEffect(() => {
@@ -101,6 +110,19 @@ export default function Bacheo() {
       vivo = false;
     };
   }, []);
+
+  // Se relee al publicar (cambia `semanas`). Si falla, el mapa queda sin el
+  // estado «ya tuvo un trabajo», y lo avisa.
+  useEffect(() => {
+    if (!semanas?.length) return undefined;
+    let vivo = true;
+    trabajosDesde(LUNES_PRIMER_RECLAMO)
+      .then((t) => vivo && setAnteriores(t))
+      .catch((e) => vivo && setErrorReclamos((l) => [...l, ['de semanas anteriores', e]]));
+    return () => {
+      vivo = false;
+    };
+  }, [semanas]);
 
   // El período vive en la URL (?semana=, ?mes=, ?trimestre=): se puede pasar el link.
   const periodo = periodoDeParametros(parametros) ?? periodoInicial(semanas ?? []);
@@ -191,7 +213,9 @@ export default function Bacheo() {
   const enMapa = useMemo(() => trabajos.filter((t) => pasaFiltros(t, { tipos })), [trabajos, tipos]);
   // El cruce va contra TODOS los trabajos del período, no contra los filtrados:
   // que un reclamo tenga trabajo no cambia porque se oculte un tipo en el mapa.
-  const cruzados = useMemo(() => (reclamos ? cruzarReclamos(reclamos, trabajos) : []), [reclamos, trabajos]);
+  const cruzados = useMemo(() => (reclamos ? cruzarReclamos(reclamos, trabajos, { anteriores, desde: rango?.desde ?? '' }) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [reclamos, trabajos, anteriores, clavePeriodo]);
   const porTrabajo = useMemo(() => reclamosPorTrabajo(cruzados), [cruzados]);
   const capaReclamos = verReclamos && cruzados.length > 0;
   // El filtro achica lo que se ve (pines y lista), no los totales: el resumen
@@ -400,7 +424,7 @@ export default function Bacheo() {
                 )}
               </div>
               {capaReclamos && soloConTrabajo && reclamosVisibles.length === 0 && (
-                <p className="text-xs text-gris">Ningún reclamo tiene un trabajo a 200 m o menos en este período.</p>
+                <p className="text-xs text-gris">Ningún reclamo está en curso en este período.</p>
               )}
               {capaReclamos && <ResumenReclamos cruzados={cruzados} esSemana={esSemana} />}
               {errorReclamos.map(([fuente, e]) => (
@@ -527,7 +551,7 @@ function ResumenReclamos({ cruzados, esSemana }) {
  */
 function ReclamosAlcanzados({ cruzados, trabajos, alElegir }) {
   const alcanzados = cruzados
-    .filter((r) => r.estado !== 'sin_trabajo')
+    .filter((r) => r.estado === 'con_trabajo')
     .sort((a, b) => a.ubicacion.localeCompare(b.ubicacion));
   if (!alcanzados.length) return null;
   const porId = new Map(trabajos.map((t) => [t.id, t]));
@@ -535,7 +559,7 @@ function ReclamosAlcanzados({ cruzados, trabajos, alElegir }) {
   return (
     <details className="rounded-card border border-borde bg-card">
       <summary className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm font-semibold text-tinta">
-        <span>Reclamos con trabajo a 200 m o menos</span>
+        <span>Reclamos en curso</span>
         <span className="text-xs font-normal text-tenue">{plural(total, 'reclamo', 'reclamos')}</span>
       </summary>
       <ul className="flex flex-col border-t border-borde">
@@ -555,8 +579,10 @@ function ReclamosAlcanzados({ cruzados, trabajos, alElegir }) {
                 <span className="text-xs text-gris">{r.reclamo}</span>
                 <span className="text-xs text-gris">
                   {ESTADOS_RECLAMO[r.estado]}
-                  {t ? `: ${t.descripcion}` : ''}
-                  {r.trabajos[0].metros > 0 ? ` (a ${r.trabajos[0].metros} m)` : ''}
+                  {detalleTrabajo(r)}
+                </span>
+                <span className="text-xs text-gris">
+                  {t?.descripcion}
                 </span>
               </button>
             </li>
@@ -613,7 +639,10 @@ function TodosLosReclamos({ cruzados, alElegir }) {
                         {r.ubicacion}
                         {r.cantidad > 1 && <span className="text-gris"> · {r.cantidad} reclamos</span>}
                       </span>
-                      <span className="text-xs text-gris">{ESTADOS_RECLAMO[r.estado]}</span>
+                      <span className="text-xs text-gris">
+                        {ESTADOS_RECLAMO[r.estado]}
+                        {detalleTrabajo(r)}
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -680,7 +709,7 @@ function FilaTrabajo({ trabajo: t, dias, elegido, alElegir, reclamos }) {
           )}
           {reclamos && (
             <span className="text-xs font-medium text-tinta">
-              {reclamos.con_trabajo > 0 && `${plural(reclamos.con_trabajo, 'reclamo', 'reclamos')} a 200 m o menos`}
+              {reclamos.con_trabajo > 0 && `${plural(reclamos.con_trabajo, 'reclamo en curso', 'reclamos en curso')}`}
             </span>
           )}
           {(t.novedades ?? []).map((n) => (

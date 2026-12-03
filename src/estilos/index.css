@@ -588,7 +588,8 @@ path.bacheo-atenuado {
 }
 
 /* Reclamos de bacheo: pines, en el mapa y en la leyenda. Azul y más grande =
-   tiene trabajo; gris y más chico = no tiene. */
+   tiene trabajo; naranja = lo tuvo
+   en semanas anteriores; gris y más chico = no tuvo. */
 .bacheo-reclamo {
   background: none;
   border: 0;
@@ -607,6 +608,9 @@ path.bacheo-atenuado {
 }
 .bacheo-reclamo-con_trabajo path {
   fill: var(--color-acento);
+}
+.bacheo-reclamo-anterior path {
+  fill: var(--color-serie-3);
 }
 
 /* Muestra de color en listas y leyendas. */

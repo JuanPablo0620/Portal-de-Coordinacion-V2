@@ -56,10 +56,11 @@ export async function trabajosDeSemana(semanaId) {
  */
 export async function reclamosDelSheet() {
   if (!supabaseConfigurado) return [];
-  const { data, error } = await supabase
-    .from('bacheo_reclamos')
-    .select('clave, ubicacion, localidad, precision_ubicacion, cantidad, lat, lng, fuente_al')
-    .order('clave');
+  const columnas = 'clave, ubicacion, localidad, precision_ubicacion, cantidad, lat, lng, fuente_al';
+  const leer = (c) => supabase.from('bacheo_reclamos').select(c).order('clave');
+  let { data, error } = await leer(`${columnas}, fecha`);
+  // 42703: todavía no se corrió 0040 y la columna no existe.
+  if (error?.code === '42703') ({ data, error } = await leer(columnas));
   if (error) {
     if (error.code === 'PGRST205' || error.code === '42P01') return [];
     throw error;
@@ -72,6 +73,29 @@ export async function reclamosDelSheet() {
     reporte: '',
     nota: '',
   }));
+}
+
+/**
+ * Trabajos ubicados desde una fecha: lo justo para saber qué
+ * reclamos ya tuvieron un trabajo cerca. Por páginas: Supabase corta en mil filas y
+ * un corte callado dejaría reclamos grises que no lo son.
+ */
+export async function trabajosDesde(lunes) {
+  exigirSupabase();
+  const POR_PAGINA = 1000;
+  const todos = [];
+  for (let desde = 0; ; desde += POR_PAGINA) {
+    const { data, error } = await supabase
+      .from('bacheo_trabajos')
+      .select('id, tipo, descripcion, fechas, geometria, bacheo_semanas!inner(lunes)')
+      .gte('bacheo_semanas.lunes', lunes)
+      .not('geometria', 'is', null)
+      .order('id')
+      .range(desde, desde + POR_PAGINA - 1);
+    if (error) throw error;
+    todos.push(...(data ?? []));
+    if ((data ?? []).length < POR_PAGINA) return todos;
+  }
 }
 
 /** La memoria de lugares revisados, como `Map` por clave. */

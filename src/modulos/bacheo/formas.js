@@ -11,6 +11,7 @@ import { aFormaMapa, verticesDe } from '../../datos/bacheo/geometria.js';
 import { limitePartido } from '../../datos/geoportal.js';
 import { ETIQUETAS_TIPO } from '../../datos/bacheo/programacion.js';
 import { enFoco, esProvisoria } from '../../datos/bacheo/semana.js';
+import { diaYMes } from '../../datos/bacheo/semana.js';
 import { ESTADOS_RECLAMO } from '../../datos/bacheo/reclamos.js';
 
 export function formasDeTrabajos(trabajos, { fecha = '', foco = null, idClave = 'id' } = {}) {
@@ -47,7 +48,21 @@ export const PREFIJO_RECLAMO = 'reclamo:';
 
 const esAproximado = (r) => /aprox|sin altura|punto referencial/i.test(`${r.precision ?? ''} ${r.ubicacion}`);
 
-const ALTO_RECLAMO = { con_trabajo: 28, sin_trabajo: 22 };
+/** Qué trabajo tiene cerca (tipo y distancia), o cuál tuvo y cuándo. */
+export function detalleTrabajo(r) {
+  if (r.trabajos?.length) {
+    // Un renglón por tipo, con el más cercano: un reclamo entre tres cuadras de
+    // asfalto no necesita decir «asfalto» tres veces.
+    const porTipo = new Map();
+    for (const t of r.trabajos) if (!porTipo.has(t.tipo)) porTipo.set(t.tipo, t.metros);
+    const partes = [...porTipo].map(([tipo, m]) => `${ETIQUETAS_TIPO[tipo] ?? tipo} ${m === 0 ? 'en el lugar' : `a ${m} m`}`);
+    return `: ${partes.join(', ')}`;
+  }
+  if (r.previo) return `: ${ETIQUETAS_TIPO[r.previo.tipo] ?? r.previo.tipo} el ${diaYMes(r.previo.fecha)} (${r.previo.descripcion})`;
+  return '';
+}
+
+const ALTO_RECLAMO = { con_trabajo: 28, anterior: 24, sin_trabajo: 22 };
 
 /**
  * Reclamos (sheet y My Maps) → formas. Pines, como los del My Maps (elección de
@@ -56,7 +71,7 @@ const ALTO_RECLAMO = { con_trabajo: 28, sin_trabajo: 22 };
  * programación. El tamaño los distingue también sin color.
  */
 export function formasDeReclamos(cruzados) {
-  const orden = { sin_trabajo: 0, con_trabajo: 1 };
+  const orden = { sin_trabajo: 0, anterior: 1, con_trabajo: 2 };
   return [...cruzados]
     .sort((a, b) => orden[a.estado] - orden[b.estado])
     .map((r) => ({
@@ -66,7 +81,7 @@ export function formasDeReclamos(cruzados) {
       alto: ALTO_RECLAMO[r.estado],
       encima: r.estado === 'con_trabajo',
       clase: `bacheo-reclamo bacheo-reclamo-${r.estado}`,
-      titulo: `${r.ubicacion} · ${r.cantidad === 1 ? '1 reclamo' : `${r.cantidad} reclamos`} · ${ESTADOS_RECLAMO[r.estado]}${esAproximado(r) ? ' · ubicación aproximada' : ''}`,
+      titulo: `${r.ubicacion} · ${r.cantidad === 1 ? '1 reclamo' : `${r.cantidad} reclamos`} · ${ESTADOS_RECLAMO[r.estado]}${detalleTrabajo(r)}${esAproximado(r) ? ' · ubicación aproximada' : ''}`,
     }));
 }
 

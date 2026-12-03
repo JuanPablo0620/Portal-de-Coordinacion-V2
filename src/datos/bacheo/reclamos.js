@@ -11,26 +11,29 @@
  * El id del mapa va en `VITE_MYMAPS_RECLAMOS_BACHEO` y no en el código porque
  * el repositorio es público y el historial no se borra.
  *
- * Regla del cruce (Tomás, 02/12/2026): un trabajo atiende un reclamo si está a
- * 200 m o menos del cuadrante, tramo o esquina. Es la misma del sheet «Seguimiento
- * Bacheo»: si se cambia acá, hay que cambiarla allá (`RADIO_M` en `seguimiento.py`).
+ * Regla del cruce (Tomás, 03/12/2026): un reclamo está en curso si tiene a 200 m o
+ * menos un trabajo que arregla la calzada, o a 100 m o menos uno de los demás
+ * (sellado, pintura, viales…), que no siempre atienden un bache. El sheet
+ * «Seguimiento Bacheo» usa los 200 m y no cuenta esos otros tipos.
  *
  * Este archivo es lógica pura (sin DOM): el KML se lee con expresiones
  * regulares y no con DOMParser para que las pruebas corran en Node.
  */
 import { aFormaMapa, contiene } from './geometria.js';
 
-/** Metros hasta los que un trabajo atiende un reclamo, sea área, tramo o esquina. */
-export const METROS_CON_TRABAJO = 200;
-/**
- * Tipos de trabajo que arreglan la calzada. Sellado, pintura, elementos viales,
- * limpieza y mantenimiento no tapan un bache: no cuentan (Tomás, 02/12/2026), igual
- * que en el sheet «Seguimiento Bacheo» (`TIPOS_ARREGLO` en `planificacion.py`).
- */
+/** Trabajos que arreglan la calzada, y hasta cuántos metros atienden un reclamo. */
 export const TIPOS_QUE_ARREGLAN = new Set(['caliente', 'frio', 'hormigon', 'reconstruccion']);
+export const METROS_ARREGLO = 200;
+/** Los demás tipos: más cerca, porque no siempre atienden un bache. */
+export const METROS_OTROS = 100;
+export const metrosDe = (tipo) => (TIPOS_QUE_ARREGLAN.has(tipo) ? METROS_ARREGLO : METROS_OTROS);
+
+/** Lunes de la semana del primer reclamo con fecha (22/09/2026): piso para los que no la tienen. */
+export const LUNES_PRIMER_RECLAMO = '2026-09-21';
 
 export const ESTADOS_RECLAMO = Object.freeze({
-  con_trabajo: 'Con trabajo a 200 m o menos',
+  con_trabajo: 'En curso',
+  anterior: 'Ya tuvo un trabajo programado',
   sin_trabajo: 'Sin trabajo en el período',
 });
 
@@ -201,28 +204,44 @@ export function distanciaATrabajo(reclamo, geometria) {
 }
 
 /**
+ * El último trabajo que alcanzó al reclamo antes del período. Tiene que ser
+ * posterior al reclamo: uno de marzo no atiende un bache avisado en octubre.
+ */
+function trabajoAnterior(r, anteriores, desde) {
+  const piso = r.fecha ?? LUNES_PRIMER_RECLAMO;
+  let ultimo = null;
+  for (const t of anteriores) {
+    const fecha = t.fechas.filter((f) => f < desde && f >= piso).sort().pop();
+    if (!fecha || (ultimo && fecha <= ultimo.fecha)) continue;
+    const d = distanciaATrabajo(r, t.geometria);
+    if (d && d.metros <= metrosDe(t.tipo)) ultimo = { tipo: t.tipo, descripcion: t.descripcion, fecha };
+  }
+  return ultimo;
+}
+
+/**
  * Cada reclamo con su estado y los trabajos que lo alcanzan, del más cercano
- * al más lejano. No cruzan los trabajos sin ubicar ni los que no arreglan la calzada.
+ * al más lejano. Los trabajos sin ubicar no cruzan con nada.
  *
  * @returns {Array<object & { estado: string, trabajos: Array<{ id, estado, metros }> }>}
  */
-export function cruzarReclamos(reclamos, trabajos) {
+export function cruzarReclamos(reclamos, trabajos, { anteriores = [], desde = '' } = {}) {
   return reclamos.map((r) => {
     const alcanzan = [];
     for (const t of trabajos) {
-      if (!TIPOS_QUE_ARREGLAN.has(t.tipo)) continue;
       const d = distanciaATrabajo(r, t.geometria);
       if (!d) continue;
-      if (d.metros <= METROS_CON_TRABAJO) alcanzan.push({ id: t.id, estado: 'con_trabajo', metros: Math.round(d.metros) });
+      if (d.metros <= metrosDe(t.tipo)) alcanzan.push({ id: t.id, tipo: t.tipo, estado: 'con_trabajo', metros: Math.round(d.metros) });
     }
     alcanzan.sort((a, b) => a.metros - b.metros);
-    return { ...r, estado: alcanzan[0]?.estado ?? 'sin_trabajo', trabajos: alcanzan };
+    const previo = alcanzan.length ? null : trabajoAnterior(r, anteriores, desde);
+    return { ...r, estado: alcanzan[0]?.estado ?? (previo ? 'anterior' : 'sin_trabajo'), trabajos: alcanzan, previo };
   });
 }
 
 /** Cuántos reclamos (sumando los que comparten punto) hay en cada estado. */
 export function resumenReclamos(cruzados) {
-  const resumen = { total: 0, con_trabajo: 0, sin_trabajo: 0 };
+  const resumen = { total: 0, con_trabajo: 0, anterior: 0, sin_trabajo: 0 };
   for (const r of cruzados) {
     resumen.total += r.cantidad;
     resumen[r.estado] += r.cantidad;

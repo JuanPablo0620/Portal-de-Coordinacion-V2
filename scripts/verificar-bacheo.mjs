@@ -170,7 +170,7 @@ try {
     await pagina.screenshot({ path: join(capturas, 'bacheo-solo-con-trabajo.png'), fullPage: true });
     await filtro.click();
     assert.equal(await pagina.locator('.leaflet-marker-icon.bacheo-reclamo').count(), todos, 'al soltarlo vuelven todos');
-    const alcanzados = pagina.getByText('Reclamos con trabajo a 200 m o menos');
+    const alcanzados = pagina.locator('summary', { hasText: 'Reclamos en curso' });
     if (await alcanzados.count()) await alcanzados.click();
     await pagina.waitForTimeout(400);
     await pagina.screenshot({ path: join(capturas, 'bacheo-reclamos.png'), fullPage: true });

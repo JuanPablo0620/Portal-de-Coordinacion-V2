@@ -111,7 +111,7 @@ test('un reclamo cuenta en cada trabajo que lo alcanza, del más cercano al más
     r.trabajos.map((t) => [t.id, t.metros]),
     [['area', 0], ['lejos', 140]],
   );
-  assert.deepEqual(resumenReclamos([r]), { total: 3, con_trabajo: 3, sin_trabajo: 0 });
+  assert.deepEqual(resumenReclamos([r]), { total: 3, con_trabajo: 3, anterior: 0, sin_trabajo: 0 });
   const porTrabajo = reclamosPorTrabajo([r]);
   assert.deepEqual(porTrabajo.get('area'), { con_trabajo: 3 });
   assert.deepEqual(porTrabajo.get('lejos'), { con_trabajo: 3 });
@@ -152,8 +152,28 @@ test('un punto mal ubicado del My Maps se corrige, salvo que el área ya lo haya
   assert.equal(punto(-58.5391, -34.6246).lat, -34.6246);
 });
 
-test('sellado, pintura, viales, limpieza y mantenimiento no arreglan un bache', () => {
-  const estado = (tipo) => cruzarReclamos([{ ...base, cantidad: 1 }], [{ id: 't', tipo, geometria: cuadrante }])[0].estado;
-  for (const t of ['caliente', 'frio', 'hormigon', 'reconstruccion']) assert.equal(estado(t), 'con_trabajo', t);
-  for (const t of ['sellado', 'pintura', 'viales', 'limpieza', 'mantenimiento']) assert.equal(estado(t), 'sin_trabajo', t);
+test('los que arreglan la calzada cuentan hasta 200 m; los demás, hasta 100', () => {
+  const estado = (tipo, m) => cruzarReclamos([{ ...corrido(m), cantidad: 1 }], [{ id: 't', tipo, geometria: esquina }])[0].estado;
+  for (const t of ['caliente', 'frio', 'hormigon', 'reconstruccion']) {
+    assert.equal(estado(t, 199), 'con_trabajo', t);
+    assert.equal(estado(t, 201), 'sin_trabajo', t);
+  }
+  for (const t of ['sellado', 'pintura', 'viales', 'limpieza', 'mantenimiento']) {
+    assert.equal(estado(t, 99), 'con_trabajo', t);
+    assert.equal(estado(t, 101), 'sin_trabajo', t);
+  }
+});
+
+test('«ya tuvo un trabajo»: antes del período, cerca y después del reclamo', () => {
+  const estado = (fecha, t = {}, trabajos = []) => {
+    const previo = { id: 'p', tipo: 'caliente', descripcion: 'X', fechas: ['2026-11-10'], geometria: cuadrante, ...t };
+    return cruzarReclamos([{ ...base, cantidad: 1, fecha }], trabajos, { anteriores: [previo], desde: '2026-11-23' })[0].estado;
+  };
+  assert.equal(estado('2026-10-01'), 'anterior');
+  assert.equal(estado('2026-11-15'), 'sin_trabajo', 'el reclamo es posterior al trabajo');
+  assert.equal(estado(null), 'anterior', 'sin fecha');
+  assert.equal(estado(null, { fechas: ['2026-03-10'] }), 'sin_trabajo', 'anterior a todos los reclamos');
+  assert.equal(estado('2026-10-01', { fechas: ['2026-11-24'] }), 'sin_trabajo', 'no es anterior al período');
+  assert.equal(estado('2026-10-01', { tipo: 'sellado' }), 'anterior');
+  assert.equal(estado('2026-10-01', {}, [{ id: 't', tipo: 'frio', geometria: cuadrante }]), 'con_trabajo', 'manda el del período');
 });

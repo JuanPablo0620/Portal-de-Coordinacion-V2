@@ -19,6 +19,10 @@
   mapa dice a qué fecha está.
 - **El My Maps repite el total en cada renglón** del mismo punto. Se cuentan renglones
   (157), no la columna (daba 269).
-- **Solo cuentan los trabajos que arreglan la calzada** (asfalto caliente y frío, hormigón
-  y reconstrucción de cordones), los mismos del sheet de seguimiento. «Reclamos en curso»
-  filtra por eso: hay un trabajo programado cerca, no que ese bache esté arreglado.
+- **Cuentan todos los tipos de trabajo, con dos distancias** (03/12/2026): 200 m los que
+  arreglan la calzada (asfalto, hormigón, reconstrucción) y 100 m los demás (sellado,
+  pintura, viales…). Los reclamos no tienen tipo: más de la mitad solo nombra el lugar, así
+  que no se sabe si el trabajo los atiende. Por eso el pin dice qué trabajo tiene cerca. El
+  sheet de seguimiento no cuenta el segundo grupo: los totales pueden diferir.
+- **«Ya tuvo un trabajo programado»** (naranja): lo alcanzó un trabajo de antes del período
+  y posterior al reclamo (`fecha`, migración `0040`; sin fecha, desde el 21/09/2026).
