@@ -20,6 +20,7 @@ import { hoyISO } from '../../datos/tiempo.js';
 import { leerProgramacion } from '../../datos/bacheo/leerPdf.js';
 import { ETIQUETAS_TIPO, unirProgramaciones } from '../../datos/bacheo/programacion.js';
 import { ubicarTodos } from '../../datos/bacheo/ubicar.js';
+import { ALTOS_DE_PODESTA, enAltosDePodesta } from '../../datos/bacheo/barrios.js';
 import { deLeaflet, verticesDe } from '../../datos/bacheo/geometria.js';
 import { cargarLugares, publicarSemana } from '../../datos/supabaseBacheo.js';
 import { ESTADOS_UBICACION, armarPublicacion, nombreDia, rotuloSemana, textoTareas } from '../../datos/bacheo/semana.js';
@@ -328,6 +329,22 @@ export function CargaSemana({ semanas, alCancelar, alPublicar }) {
                             <Boton tamanio="sm" icono={MapPin} onClick={() => setDibujo({ puntos: [] })}>
                               {t.geometria ? 'Marcar de nuevo' : 'Marcar en el mapa'}
                             </Boton>
+                            {!t.geometria && enAltosDePodesta(t) && (
+                              <Boton
+                                tamanio="sm"
+                                onClick={() =>
+                                  cambiar(t.clave, {
+                                    geometria: ALTOS_DE_PODESTA.geometria,
+                                    forma: 'area',
+                                    ubicacion: 'manual',
+                                    nota: 'Se marcó todo el barrio Altos de Podestá.',
+                                    recordar: true,
+                                  })
+                                }
+                              >
+                                Todo Altos de Podestá
+                              </Boton>
+                            )}
                             {t.geometria && (
                               <Boton
                                 tamanio="sm"

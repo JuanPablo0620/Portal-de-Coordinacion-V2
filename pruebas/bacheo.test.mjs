@@ -511,3 +511,14 @@ test('novedades del período sin los «-» de relleno', () => {
   const n = novedadesDelPeriodo(semanas, rangoPeriodo({ tipo: 'mes', valor: '2026-02' }));
   assert.deepEqual(n.map((x) => x.texto), ['Lluvia']);
 });
+
+test('Altos de Podestá sin calles se marca en todo el barrio, sin pedir nada al Geoportal', async () => {
+  const { ubicarTrabajo } = await import('../src/datos/bacheo/ubicar.js');
+  const { ALTOS_DE_PODESTA, enAltosDePodesta } = await import('../src/datos/bacheo/barrios.js');
+  const r = await ubicarTrabajo({ descripcion: 'Altos de Podestá', localidad: 'Pablo Podestá', localidad_planilla: 'Pablo Podestá' });
+  assert.equal(r.estado, 'revisada');
+  assert.equal(r.forma, 'area');
+  assert.deepEqual(r.geometria, ALTOS_DE_PODESTA.geometria);
+  assert.ok(enAltosDePodesta({ descripcion: 'Calle D y Calle 8', localidad_planilla: 'Altos de Podestá' }));
+  assert.ok(!enAltosDePodesta({ descripcion: 'Corrientes y Peron', localidad_planilla: 'Pablo Podestá' }));
+});

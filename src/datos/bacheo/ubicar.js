@@ -38,6 +38,7 @@ import {
 } from './nombresCalle.js';
 import { centroDe, cascoConvexo, contiene, deLeaflet } from './geometria.js';
 import { clave } from './tablaProgramacion.js';
+import { ALTOS_DE_PODESTA, enAltosDePodesta } from './barrios.js';
 
 /** Si el extremo de un tramo no cruza la calle (corre paralela), hasta dónde se
  * acepta cortar el tramo «a la altura» de la otra. */
@@ -305,6 +306,16 @@ export async function ubicarTrabajo(trabajo, lugares = new Map()) {
   }
   const tipo = clasificarDescripcion(trabajo.descripcion);
   const forma = tipo.forma === 'lugar' ? 'area' : tipo.forma;
+  // Altos de Podestá sin calles: todo el barrio (pedido de Tomás, 04/12/2026).
+  if (tipo.forma === 'lugar' && enAltosDePodesta(trabajo)) {
+    return {
+      geometria: ALTOS_DE_PODESTA.geometria,
+      forma: 'area',
+      estado: 'revisada',
+      motivo: '',
+      nota: 'La planilla no dice la calle: se marcó todo el barrio Altos de Podestá.',
+    };
+  }
   if (tipo.forma === 'lugar') {
     return {
       geometria: null,
@@ -324,7 +335,10 @@ export async function ubicarTrabajo(trabajo, lugares = new Map()) {
     resultado = falla('error', `El Geoportal no respondió (${error.message}). Probar de nuevo más tarde.`);
   }
   if (resultado.geometria) return { motivo: '', nota: '', ...resultado };
-  return { geometria: null, forma, estado: 'sin_ubicar', motivo: resultado.motivo, nota: `${resultado.nota} Hay que marcarlo a mano.` };
+  const queHacer = enAltosDePodesta(trabajo)
+    ? 'Hay que marcarlo a mano, o marcar todo el barrio Altos de Podestá.'
+    : 'Hay que marcarlo a mano.';
+  return { geometria: null, forma, estado: 'sin_ubicar', motivo: resultado.motivo, nota: `${resultado.nota} ${queHacer}` };
 }
 
 /** Ubica todos, de a uno: el Geoportal no tolera ráfagas grandes de pedidos. */
