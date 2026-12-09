@@ -87,21 +87,21 @@ test('distancia en metros a esquina, tramo y cuadrante', () => {
   assert.equal(distanciaATrabajo(base, null), null);
 });
 
-test('los bordes de la regla: 200 m de la esquina, el tramo o el borde del cuadrante', () => {
+test('los bordes de la regla: 50 m de la esquina, el tramo o el borde del cuadrante', () => {
   const estado = (punto, geometria) => cruzarReclamos([{ ...punto, cantidad: 1 }], [{ id: 't', tipo: 'caliente', geometria }])[0].estado;
   for (const geometria of [esquina, tramo]) {
-    assert.equal(estado(corrido(199), geometria), 'con_trabajo');
-    assert.equal(estado(corrido(201), geometria), 'sin_trabajo');
+    assert.equal(estado(corrido(49), geometria), 'con_trabajo');
+    assert.equal(estado(corrido(51), geometria), 'sin_trabajo');
   }
   // El cuadrante llega a 0,001° (unos 92 m) al este del centro.
   assert.equal(estado(corrido(80), cuadrante), 'con_trabajo');
-  assert.equal(estado(corrido(290), cuadrante), 'con_trabajo');
-  assert.equal(estado(corrido(294), cuadrante), 'sin_trabajo');
+  assert.equal(estado(corrido(138), cuadrante), 'con_trabajo');
+  assert.equal(estado(corrido(146), cuadrante), 'sin_trabajo');
 });
 
 test('un reclamo cuenta en cada trabajo que lo alcanza, del más cercano al más lejano', () => {
   const trabajos = [
-    { id: 'lejos', tipo: 'hormigon', geometria: { type: 'Point', coordinates: [corrido(140).lng, base.lat] } },
+    { id: 'lejos', tipo: 'hormigon', geometria: { type: 'Point', coordinates: [corrido(40).lng, base.lat] } },
     { id: 'area', tipo: 'frio', geometria: cuadrante },
     { id: 'sin-ubicar', tipo: 'caliente', geometria: null },
   ];
@@ -109,7 +109,7 @@ test('un reclamo cuenta en cada trabajo que lo alcanza, del más cercano al más
   assert.equal(r.estado, 'con_trabajo');
   assert.deepEqual(
     r.trabajos.map((t) => [t.id, t.metros]),
-    [['area', 0], ['lejos', 140]],
+    [['area', 0], ['lejos', 40]],
   );
   assert.deepEqual(resumenReclamos([r]), { total: 3, con_trabajo: 3, anterior: 0, sin_trabajo: 0 });
   const porTrabajo = reclamosPorTrabajo([r]);
@@ -152,15 +152,11 @@ test('un punto mal ubicado del My Maps se corrige, salvo que el área ya lo haya
   assert.equal(punto(-58.5391, -34.6246).lat, -34.6246);
 });
 
-test('los que arreglan la calzada cuentan hasta 200 m; los demás, hasta 100', () => {
+test('todos los tipos de trabajo cuentan hasta 50 m', () => {
   const estado = (tipo, m) => cruzarReclamos([{ ...corrido(m), cantidad: 1 }], [{ id: 't', tipo, geometria: esquina }])[0].estado;
-  for (const t of ['caliente', 'frio', 'hormigon', 'reconstruccion']) {
-    assert.equal(estado(t, 199), 'con_trabajo', t);
-    assert.equal(estado(t, 201), 'sin_trabajo', t);
-  }
-  for (const t of ['sellado', 'pintura', 'viales', 'limpieza', 'mantenimiento']) {
-    assert.equal(estado(t, 99), 'con_trabajo', t);
-    assert.equal(estado(t, 101), 'sin_trabajo', t);
+  for (const t of ['caliente', 'frio', 'hormigon', 'reconstruccion', 'sellado', 'pintura', 'viales', 'limpieza', 'mantenimiento']) {
+    assert.equal(estado(t, 49), 'con_trabajo', t);
+    assert.equal(estado(t, 51), 'sin_trabajo', t);
   }
 });
 

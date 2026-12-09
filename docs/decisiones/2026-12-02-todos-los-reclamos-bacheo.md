@@ -1,4 +1,4 @@
-# Bacheo: todos los reclamos en el mapa, y cruce a 200 m
+# Bacheo: todos los reclamos en el mapa, y cruce a 50 m
 
 **Fecha:** 02/12/2026 · **Pidió:** Tomás · Completa `2026-11-20-reclamos-bacheo-my-maps.md`
 
@@ -7,8 +7,8 @@
 1. **El mapa muestra todos los reclamos**, con o sin trabajo y aunque el período no
    tenga programación. Al My Maps (solo Caseros y Ciudadela) se suman los del sheet
    Escucha Activa, en la tabla `bacheo_reclamos` (`0039`).
-2. **Un trabajo atiende un reclamo a 200 m o menos**, igual que el sheet «Seguimiento
-   Bacheo». Reemplaza 0/15/25 m y el estado «cerca».
+2. **Un trabajo atiende un reclamo a 50 m o menos** (200 m hasta el 09/12/2026), igual que
+   el sheet «Seguimiento Bacheo». Reemplaza 0/15/25 m y el estado «cerca».
 
 ## Qué cuidar
 
@@ -19,9 +19,8 @@
   mapa dice a qué fecha está.
 - **El My Maps repite el total en cada renglón** del mismo punto. Se cuentan renglones
   (157), no la columna (daba 269).
-- **Cuentan todos los tipos de trabajo, con dos distancias** (03/12/2026): 200 m los que
-  arreglan la calzada (asfalto, hormigón, reconstrucción) y 100 m los demás (sellado,
-  pintura, viales…). Los reclamos no tienen tipo: más de la mitad solo nombra el lugar, así
+- **Cuentan todos los tipos de trabajo, a 50 m** (03/12/2026; el 09/12 se bajó de 200/100 m
+  a 50 m para igualar al sheet). Los reclamos no tienen tipo: más de la mitad solo nombra el lugar, así
   que no se sabe si el trabajo los atiende. Por eso el pin dice qué trabajo tiene cerca. El
   sheet de seguimiento no cuenta el segundo grupo: los totales pueden diferir.
 - **«Ya tuvo un trabajo programado»** (naranja): lo alcanzó un trabajo de antes del período

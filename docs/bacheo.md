@@ -34,7 +34,7 @@ claude.ai del 02/11 y el 04/11).
 7. **Reclamos**: se ven **todos**, haya o no programación en el período. Salen de dos
    fuentes: el sheet Escucha Activa (tabla `bacheo_reclamos`, sin datos personales) y
    el My Maps del área, en vivo. Los repetidos se unen (30 m, o mismo nombre). Un
-   reclamo tiene trabajo si hay uno a 200 m o menos. Por qué:
+   reclamo tiene trabajo si hay uno a 50 m o menos. Por qué:
    `docs/decisiones/2026-12-02-todos-los-reclamos-bacheo.md`.
 
 ## Archivos

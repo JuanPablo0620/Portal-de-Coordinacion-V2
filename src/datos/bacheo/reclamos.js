@@ -11,22 +11,18 @@
  * El id del mapa va en `VITE_MYMAPS_RECLAMOS_BACHEO` y no en el código porque
  * el repositorio es público y el historial no se borra.
  *
- * Regla del cruce (Tomás, 03/12/2026): un reclamo está en curso si tiene a 200 m o
- * menos un trabajo que arregla la calzada, o a 100 m o menos uno de los demás
- * (sellado, pintura, viales…), que no siempre atienden un bache. El sheet
- * «Seguimiento Bacheo» usa los 200 m y no cuenta esos otros tipos.
+ * Regla del cruce (Tomás, 09/12/2026): un reclamo está en curso si tiene a 50 m o
+ * menos un trabajo programado, de cualquier tipo. Es la misma distancia del sheet
+ * «Seguimiento Bacheo» (`RADIO_M` en `seguimiento.py`); si se cambia acá, hay que
+ * cambiarla allá. El sheet no cuenta sellado, pintura ni viales: los totales pueden diferir.
  *
  * Este archivo es lógica pura (sin DOM): el KML se lee con expresiones
  * regulares y no con DOMParser para que las pruebas corran en Node.
  */
 import { aFormaMapa, contiene } from './geometria.js';
 
-/** Trabajos que arreglan la calzada, y hasta cuántos metros atienden un reclamo. */
-export const TIPOS_QUE_ARREGLAN = new Set(['caliente', 'frio', 'hormigon', 'reconstruccion']);
-export const METROS_ARREGLO = 200;
-/** Los demás tipos: más cerca, porque no siempre atienden un bache. */
-export const METROS_OTROS = 100;
-export const metrosDe = (tipo) => (TIPOS_QUE_ARREGLAN.has(tipo) ? METROS_ARREGLO : METROS_OTROS);
+/** Hasta cuántos metros un trabajo atiende un reclamo (200 m hasta el 09/12/2026). */
+export const METROS_CON_TRABAJO = 50;
 
 /** Lunes de la semana del primer reclamo con fecha (22/09/2026): piso para los que no la tienen. */
 export const LUNES_PRIMER_RECLAMO = '2026-09-21';
@@ -214,7 +210,7 @@ function trabajoAnterior(r, anteriores, desde) {
     const fecha = t.fechas.filter((f) => f < desde && f >= piso).sort().pop();
     if (!fecha || (ultimo && fecha <= ultimo.fecha)) continue;
     const d = distanciaATrabajo(r, t.geometria);
-    if (d && d.metros <= metrosDe(t.tipo)) ultimo = { tipo: t.tipo, descripcion: t.descripcion, fecha };
+    if (d && d.metros <= METROS_CON_TRABAJO) ultimo = { tipo: t.tipo, descripcion: t.descripcion, fecha };
   }
   return ultimo;
 }
@@ -231,7 +227,7 @@ export function cruzarReclamos(reclamos, trabajos, { anteriores = [], desde = ''
     for (const t of trabajos) {
       const d = distanciaATrabajo(r, t.geometria);
       if (!d) continue;
-      if (d.metros <= metrosDe(t.tipo)) alcanzan.push({ id: t.id, tipo: t.tipo, estado: 'con_trabajo', metros: Math.round(d.metros) });
+      if (d.metros <= METROS_CON_TRABAJO) alcanzan.push({ id: t.id, tipo: t.tipo, estado: 'con_trabajo', metros: Math.round(d.metros) });
     }
     alcanzan.sort((a, b) => a.metros - b.metros);
     const previo = alcanzan.length ? null : trabajoAnterior(r, anteriores, desde);
