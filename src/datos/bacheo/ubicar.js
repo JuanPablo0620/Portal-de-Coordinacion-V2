@@ -301,7 +301,9 @@ async function ubicarArea({ calles }, localidad, poligono) {
  */
 export async function ubicarTrabajo(trabajo, lugares = new Map()) {
   const recordado = lugares.get(claveLugar(trabajo.descripcion, trabajo.localidad));
-  if (recordado?.geometria) {
+  // El barrio entero va con el contorno oficial, aunque la memoria tenga uno dibujado a mano.
+  const barrioEntero = clasificarDescripcion(trabajo.descripcion).forma === 'lugar' && enAltosDePodesta(trabajo);
+  if (recordado?.geometria && !(barrioEntero && recordado.geometria.type === 'Polygon')) {
     return { geometria: recordado.geometria, forma: recordado.forma, estado: 'revisada', motivo: '', nota: recordado.nota ?? '' };
   }
   const tipo = clasificarDescripcion(trabajo.descripcion);

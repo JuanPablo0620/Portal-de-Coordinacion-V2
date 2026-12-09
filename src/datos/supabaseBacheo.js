@@ -87,7 +87,7 @@ export async function trabajosDesde(lunes) {
   for (let desde = 0; ; desde += POR_PAGINA) {
     const { data, error } = await supabase
       .from('bacheo_trabajos')
-      .select('id, tipo, descripcion, fechas, geometria, bacheo_semanas!inner(lunes)')
+      .select('id, tipo, descripcion, localidad_planilla, fechas, geometria, bacheo_semanas!inner(lunes)')
       .gte('bacheo_semanas.lunes', lunes)
       .not('geometria', 'is', null)
       .order('id')

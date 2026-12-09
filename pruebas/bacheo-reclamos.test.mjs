@@ -173,3 +173,22 @@ test('«ya tuvo un trabajo»: antes del período, cerca y después del reclamo',
   assert.equal(estado('2026-10-01', { tipo: 'sellado' }), 'anterior');
   assert.equal(estado('2026-10-01', {}, [{ id: 't', tipo: 'frio', geometria: cuadrante }]), 'con_trabajo', 'manda el del período');
 });
+
+test('todo el barrio Altos de Podestá solo atiende a los reclamos de adentro, sin margen', async () => {
+  const { ALTOS_DE_PODESTA } = await import('../src/datos/bacheo/barrios.js');
+  const anillo = ALTOS_DE_PODESTA.geometria.coordinates[0];
+  const [x0, y0] = anillo[0];
+  const afuera = { ...base, lng: x0 - 0.0002, lat: y0 + 0.0002 }; // a unos 25 m del borde
+  const [r] = cruzarReclamos([{ ...afuera, cantidad: 1 }], [{ id: 'b', tipo: 'caliente', geometria: ALTOS_DE_PODESTA.geometria }]);
+  assert.equal(r.estado, 'sin_trabajo');
+});
+
+test('un área de Altos de Podestá dibujada a mano se cruza con el contorno oficial', async () => {
+  const { ALTOS_DE_PODESTA } = await import('../src/datos/bacheo/barrios.js');
+  const [x0, y0] = ALTOS_DE_PODESTA.geometria.coordinates[0][0];
+  const aMano = { type: 'Polygon', coordinates: [[[x0 - 0.01, y0 + 0.01], [x0 + 0.01, y0 + 0.01], [x0 + 0.01, y0 - 0.01], [x0 - 0.01, y0 - 0.01], [x0 - 0.01, y0 + 0.01]]] };
+  const afuera = { ...base, lng: x0 - 0.0002, lat: y0 + 0.0002, cantidad: 1 };
+  const estado = (t) => cruzarReclamos([afuera], [t])[0].estado;
+  assert.equal(estado({ id: 'a', tipo: 'caliente', descripcion: 'Altos de Podestá', geometria: aMano }), 'sin_trabajo');
+  assert.equal(estado({ id: 'b', tipo: 'caliente', descripcion: 'Otro barrio', geometria: aMano }), 'con_trabajo');
+});

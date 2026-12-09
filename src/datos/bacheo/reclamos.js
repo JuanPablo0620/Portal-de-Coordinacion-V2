@@ -20,6 +20,7 @@
  * regulares y no con DOMParser para que las pruebas corran en Node.
  */
 import { aFormaMapa, contiene } from './geometria.js';
+import { esTodoAltosDePodesta, geometriaParaCruce } from './barrios.js';
 
 /** Hasta cuántos metros un trabajo atiende un reclamo (200 m hasta el 09/12/2026). */
 export const METROS_CON_TRABAJO = 50;
@@ -194,6 +195,9 @@ export function distanciaATrabajo(reclamo, geometria) {
   }
   if (forma.tipo === 'poligono') {
     if (contiene(forma.puntos, reclamo)) return { forma: 'poligono', metros: 0 };
+    // Todo el barrio Altos de Podestá: solo cuentan los reclamos de adentro. Un reclamo
+    // a 50 m del borde ya es de Pablo Podestá (09/12/2026).
+    if (esTodoAltosDePodesta(geometria)) return { forma: 'poligono', metros: Infinity };
     return { forma: 'poligono', metros: distanciaALineas(p, forma.puntos) };
   }
   return { forma: 'linea', metros: distanciaALineas(p, forma.puntos) };
@@ -209,7 +213,7 @@ function trabajoAnterior(r, anteriores, desde) {
   for (const t of anteriores) {
     const fecha = t.fechas.filter((f) => f < desde && f >= piso).sort().pop();
     if (!fecha || (ultimo && fecha <= ultimo.fecha)) continue;
-    const d = distanciaATrabajo(r, t.geometria);
+    const d = distanciaATrabajo(r, geometriaParaCruce(t));
     if (d && d.metros <= METROS_CON_TRABAJO) ultimo = { tipo: t.tipo, descripcion: t.descripcion, fecha };
   }
   return ultimo;
@@ -225,7 +229,7 @@ export function cruzarReclamos(reclamos, trabajos, { anteriores = [], desde = ''
   return reclamos.map((r) => {
     const alcanzan = [];
     for (const t of trabajos) {
-      const d = distanciaATrabajo(r, t.geometria);
+      const d = distanciaATrabajo(r, geometriaParaCruce(t));
       if (!d) continue;
       if (d.metros <= METROS_CON_TRABAJO) alcanzan.push({ id: t.id, tipo: t.tipo, estado: 'con_trabajo', metros: Math.round(d.metros) });
     }
