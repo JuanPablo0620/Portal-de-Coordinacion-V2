@@ -37,6 +37,13 @@ claude.ai del 02/11 y el 04/11).
    reclamo tiene trabajo si hay uno a 50 m o menos. Por qué:
    `docs/decisiones/2026-12-02-todos-los-reclamos-bacheo.md`.
 
+8. **Altos de Podestá**: la planilla casi nunca dice la calle. Un renglón que solo nombra
+   el barrio se marca solo en todo el barrio (contorno de OpenStreetMap, en
+   `src/datos/bacheo/barrios.js`); si trae calles que no se encuentran, el botón «Todo
+   Altos de Podestá» hace lo mismo. Para el cruce, el barrio entero no tiene margen:
+   cuenta solo el reclamo que cae adentro. Por qué:
+   `docs/decisiones/2026-12-09-altos-de-podesta.md`.
+
 ## Archivos
 
 | Archivo | Qué tiene |

@@ -30,9 +30,10 @@ que el otro no puede deducir leyendo el repo.
 ### Bacheo: todos los reclamos en el mapa (02/12)
 
 El mapa suma los reclamos del sheet Escucha Activa (`bacheo_reclamos`, `0039`, ya corrida)
-a los del My Maps, y el cruce pasa a 200 m. Detalle y cuidados:
-`docs/decisiones/2026-12-02-todos-los-reclamos-bacheo.md`. Los datos del sheet son del
-20/11: falta actualizarlos.
+a los del My Maps. Desde el 09/12 el cruce es a 50 m, igual que el sheet de seguimiento, y
+Altos de Podestá cruza solo adentro del barrio (`docs/decisiones/2026-12-09-altos-de-podesta.md`).
+Detalle y cuidados: `docs/decisiones/2026-12-02-todos-los-reclamos-bacheo.md`. Los datos
+del sheet son del 02/12: falta actualizarlos.
 
 ### Seguimiento: acta de compromisos y borrador de mail (02/12, rama `feat/acta-compromisos`, sin mergear)
 
