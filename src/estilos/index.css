@@ -624,3 +624,53 @@ path.bacheo-atenuado {
 .bacheo-muestra-hormigon { --muestra: var(--color-bacheo-hormigon); }
 .bacheo-muestra-limpieza,
 .bacheo-muestra-mantenimiento { --muestra: var(--color-bacheo-otro); }
+
+/* ── Seguridad (Mesas Operativas) ────────────────────────────────────── */
+
+/* Coropleta por localidad o comisaría. Un solo tono (el acento) en cinco
+   opacidades: se lee igual con daltonismo, funciona en los dos temas sin
+   tokens nuevos y no se confunde con el semáforo. La variación usa dos tonos
+   (acento = baja, naranja del semáforo «próximo» = sube) porque es una escala
+   con centro: «igual» va casi transparente. */
+path.seg-zona {
+  fill: var(--seg-relleno, transparent);
+  fill-opacity: var(--seg-opacidad, 0);
+  stroke: var(--color-borde-fuerte);
+  stroke-opacity: 0.7;
+}
+path.seg-zona:hover {
+  stroke: var(--color-tinta);
+  stroke-opacity: 1;
+}
+.seg-n0, .seg-n1, .seg-n2, .seg-n3, .seg-n4,
+.seg-v-2, .seg-v-1 { --seg-relleno: var(--color-acento); }
+.seg-v1, .seg-v2 { --seg-relleno: var(--color-proximo); }
+.seg-v0 { --seg-relleno: var(--color-sindato); }
+.seg-n0 { --seg-opacidad: 0.08; }
+.seg-n1 { --seg-opacidad: 0.24; }
+.seg-n2 { --seg-opacidad: 0.4; }
+.seg-n3 { --seg-opacidad: 0.58; }
+.seg-n4 { --seg-opacidad: 0.76; }
+.seg-v-2, .seg-v2 { --seg-opacidad: 0.6; }
+.seg-v-1, .seg-v1 { --seg-opacidad: 0.3; }
+.seg-v0 { --seg-opacidad: 0.12; }
+/* Zona sin dato esa semana: contorno cortado, sin relleno. */
+path.seg-sin-dato { stroke-dasharray: 5 4; }
+path.seg-zona.corte-sel {
+  stroke: var(--color-tinta);
+  stroke-opacity: 1;
+}
+
+/* Casos con dirección: pin oscuro con centro claro, que se distingue sobre
+   cualquier nivel de la coropleta. Si la ubicación se marcó a mano, lo dice
+   el tooltip. */
+.seg-caso { background: none; border: 0; }
+.seg-caso svg { display: block; overflow: visible; }
+.seg-caso path { fill: var(--color-tinta); stroke: var(--color-card); stroke-width: 1.5; }
+.seg-caso circle { fill: var(--color-card); }
+
+/* Sedes de comisaría: punto chico con borde, referencia y no dato. */
+path.seg-sede { fill: var(--color-card); stroke: var(--color-limite-mapa); stroke-width: 2.5; }
+
+/* Muestras de la leyenda (mismo relleno que el mapa). */
+.seg-muestra { background-color: var(--seg-relleno); opacity: var(--seg-opacidad); }

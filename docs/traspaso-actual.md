@@ -19,13 +19,30 @@ que el otro no puede deducir leyendo el repo.
 
 ---
 
-**Última actualización:** 02/12/2026 · Claude, por pedido de JP
+**Última actualización:** 16/12/2026 · Claude, por pedido de Tomás
 **Traspasos que continúa:** `traspaso-07-09-autenticacion.md` (Tomás),
 `traspaso-04-09-supabase-en-vivo.md` (JP)
 
 ---
 
 ## 1. Dónde está parado el portal
+
+### Seguridad: mapa de las Mesas Operativas (16/12, Tomás)
+
+Módulo nuevo `/seguridad` (en el menú, debajo de Bacheo). Es la maqueta de
+`mapa-seguridad/` pasada al portal: mapa por localidad o comisaría, eventos o
+variación, operatividad, casos a nivel de cuadra y carga de la mesa subiendo el
+PDF. Detalle: `docs/seguridad.md`. Reglas: `docs/decisiones/2026-12-16-mapa-seguridad.md`.
+
+**Para que funcione falta correr, en este orden, en el SQL Editor:**
+
+1. `supabase/migrations/0041_seguridad.sql`.
+2. `supabase/datos/carga-inicial/07-seguridad.local.sql`. No está en el repo: lo
+   tiene Tomás, o se regenera con `py -3.12 mapa-seguridad/carga_portal.py` en el
+   repo de contexto.
+
+Pasa `npm run verificar`, pero **no se probó todavía en un navegador** contra
+Supabase real: la carga de un PDF, «Ubicar» contra el Geoportal y la publicación.
 
 ### Bacheo: todos los reclamos en el mapa (02/12)
 

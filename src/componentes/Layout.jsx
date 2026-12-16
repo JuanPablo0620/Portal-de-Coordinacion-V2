@@ -19,6 +19,7 @@ import {
   Moon,
   Radar,
   Settings,
+  Shield,
   Sun,
   Target,
   UserCheck,
@@ -84,6 +85,7 @@ const GRUPOS = [
     modulos: [
       { ruta: '/mapa', titulo: 'Mapa de cortes', icono: MapPinned },
       { ruta: '/bacheo', titulo: 'Bacheo', icono: Construction },
+      { ruta: '/seguridad', titulo: 'Seguridad', icono: Shield },
       { ruta: '/reportes', titulo: 'Reportes', icono: FileBarChart },
     ],
   },

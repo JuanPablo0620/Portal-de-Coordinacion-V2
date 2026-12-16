@@ -88,6 +88,8 @@ const CON_DEMO = [
   // encabezado y que la ruta monte sin tocar `window` (pdf.js y Leaflet se
   // importan adentro de funciones, no al evaluar el módulo).
   ['/bacheo', 'Programación de asfalto y hormigón'],
+  // Seguridad, igual que Bacheo: solo Supabase, Leaflet y pdf.js dinámicos.
+  ['/seguridad', 'Mesas Operativas de la Secretaría de Seguridad'],
   ['/reportes', 'Municipio de Tres de Febrero'],
   ['/reportes', 'Filtros aplicados'],
   ['/reportes', 'Cómo leer los colores'],

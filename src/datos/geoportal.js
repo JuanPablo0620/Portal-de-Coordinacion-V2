@@ -425,6 +425,86 @@ export async function localidadesDelPartido() {
     .filter((l) => l.nombre && l.contornos.length);
 }
 
+/* ── Seguridad: jurisdicciones de comisaría y ubicación de casos ──────── */
+
+const CAPA_JURISDICCIONES = 'geonode:jurisdicciones';
+
+/**
+ * Jurisdicciones de las 12 comisarías: `[{ numero, nombre, contornos }]`.
+ *
+ * La capa trae cada jurisdicción partida en «A» y «B» («Jurisdicción 1ra -
+ * Caseros "A"») y dos polígonos del Centro de Monitoreo que no son una
+ * comisaría. Las Mesas Operativas reportan por comisaría entera, así que las
+ * partes se juntan por número.
+ */
+export async function jurisdiccionesComisarias() {
+  const features = await wfs(CAPA_JURISDICCIONES, { limite: 40 });
+  const porNumero = new Map();
+  for (const f of features) {
+    const nombre = String(f.properties?.Name ?? '');
+    const m = nombre.match(/Jurisdicci\S*\s+(\d{1,2})\S*\s*-\s*(.+)$/i);
+    if (!m) continue;
+    const numero = String(Number(m[1]));
+    const actual = porNumero.get(numero) ?? { numero, nombre: m[2].replace(/\s*"[AB]"\s*$/, '').trim(), contornos: [] };
+    actual.contornos.push(...contornosDe(f.geometry));
+    porNumero.set(numero, actual);
+  }
+  return [...porNumero.values()].filter((j) => j.contornos.length);
+}
+
+/** Sedes de comisaría (capa `Comisarias_3F`): `[{ nombre, punto }]`. */
+export async function sedesComisarias() {
+  const features = await wfs('geonode:Comisarias_3F', { limite: 40 });
+  return features
+    .filter((f) => f.geometry?.type === 'Point')
+    .map((f) => ({ nombre: String(f.properties?.Comisarias ?? '').trim(), punto: aLatLng(f.geometry.coordinates) }));
+}
+
+/** Punto medio de una polilínea, medido sobre su largo. */
+function puntoMedio(lineas) {
+  const total = largoDe(lineas);
+  let recorrido = 0;
+  for (const linea of lineas) {
+    for (let i = 1; i < linea.length; i++) {
+      const tramo = metrosEntre(linea[i - 1], linea[i]);
+      if (recorrido + tramo >= total / 2) {
+        const t = tramo ? (total / 2 - recorrido) / tramo : 0;
+        return {
+          lat: linea[i - 1].lat + (linea[i].lat - linea[i - 1].lat) * t,
+          lng: linea[i - 1].lng + (linea[i].lng - linea[i - 1].lng) * t,
+        };
+      }
+      recorrido += tramo;
+    }
+  }
+  return lineas[0]?.[0] ?? null;
+}
+
+/**
+ * Mitad de la cuadra de `calle` que contiene `altura` (nombre oficial del
+ * callejero). Los casos de seguridad se muestran a nivel de cuadra, nunca en la
+ * puerta: por eso el punto es el medio de la cuadra y no la altura exacta.
+ * Devuelve `{ punto, localidad }` o null.
+ */
+export async function cuadraDeAltura(calle, altura) {
+  if (!calle || !Number.isFinite(altura)) return null;
+  const features = await wfs(CAPA_CALLEJERO, {
+    filtro: `nombre_cal='${cql(calle)}' AND alt_min_norm<=${altura + 99} AND alt_max_norm>=${altura}`,
+    campos: ['nombre_cal', 'localidad', 'alt_min_norm', 'alt_max_norm'],
+    limite: 20,
+  });
+  const lineas = features.flatMap((f) => lineasDe(f.geometry));
+  if (!lineas.length) return null;
+  return { punto: puntoMedio(lineas), localidad: nombrePropio(features[0].properties?.localidad) };
+}
+
+/** La esquina oficial entre dos calles (nombres oficiales), o null. */
+export async function esquinaDeCruce(calle, cruce) {
+  if (!calle || !cruce) return null;
+  const esquinas = await esquinasDeCalle(calle);
+  return esquinas.find((e) => e.calles.includes(cruce)) ?? null;
+}
+
 /** Una esquina, ya normalizada: dónde está y con qué calle cruza. */
 const esquinaDe = (f, calle) => {
   const p = f.properties ?? {};
