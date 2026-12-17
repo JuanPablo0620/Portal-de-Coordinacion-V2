@@ -86,7 +86,10 @@ export function formasDePuntos(puntos) {
     radio: 5,
     clase: `seg-punto seg-punto-${p.modalidad.toLowerCase()}`,
     interactiva: false,
-    titulo: `${p.detalle || p.modalidad}${p.caratulas?.length ? ` · ${p.caratulas.join(', ')}` : ''} · ubicación estimada desde el mapa de la mesa (±${margenMetros(p)} m)`,
+    titulo:
+      p.origen === 'caso'
+        ? `${p.modalidad}${p.caratulas?.length ? ` · ${p.caratulas.join(', ')}` : ''} · ${p.detalle} (ficha de la mesa, a nivel de cuadra)`
+        : `${p.detalle || p.modalidad}${p.caratulas?.length ? ` · ${p.caratulas.join(', ')}` : ''} · ubicación estimada desde el mapa de la mesa (±${margenMetros(p)} m)`,
   }));
 }
 

@@ -156,6 +156,7 @@ import {
   contarPorModalidad,
   filtrarPuntos,
   margenMetros,
+  unirCasosYPuntos,
 } from '../src/datos/seguridad/puntos.js';
 
 const PUNTOS = [
@@ -183,4 +184,24 @@ test('puntos: el filtro combina modalidad y carátula', () => {
 test('puntos: conteo por modalidad y margen según la escala del mapa', () => {
   assert.deepEqual(contarPorModalidad(PUNTOS), { Robo: 2, Hurto: 1, Tentativa: 1 });
   assert.deepEqual(PUNTOS.map(margenMetros), [30, 50, 30, 30]);
+});
+
+test('puntos: los casos entran como robos y reemplazan al estimado del mismo hecho', () => {
+  const casos = [
+    { id: 1, lat: -34.58, lng: -58.59, categoria: 'Robo en finca', cuadra: 'Calle al 100' },
+    { id: 2, lat: -34.6, lng: -58.55, categoria: 'Herido en ocasión de delito', cuadra: 'Calle al 200' },
+    { id: 3, lat: null, lng: null, categoria: 'Robo automotor', cuadra: 'Sin ubicar' },
+  ];
+  const estimados = [
+    { modalidad: 'Robo', lat: -34.5803, lng: -58.59, caratulas: ['Vía pública'] }, // ~33 m del caso 1
+    { modalidad: 'Hurto', lat: -34.5803, lng: -58.59, caratulas: [] }, // cerca, pero otro tipo
+    { modalidad: 'Robo', lat: -34.59, lng: -58.59, caratulas: [] }, // ~1,1 km: otro hecho
+  ];
+  const unidos = unirCasosYPuntos(estimados, casos);
+  assert.equal(unidos.length, 4); // 2 casos ubicados + 2 estimados que no son el mismo hecho
+  const finca = unidos.find((p) => p.id === 'caso:1');
+  assert.equal(finca.modalidad, 'Robo');
+  assert.deepEqual(finca.caratulas, ['Finca', 'Vía pública']);
+  assert.deepEqual(unidos.find((p) => p.id === 'caso:2').caratulas, ['Herido en ocasión de delito']);
+  assert.equal(unidos.filter((p) => p.origen !== 'caso').length, 2);
 });

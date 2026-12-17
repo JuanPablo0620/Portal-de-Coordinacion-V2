@@ -4,8 +4,13 @@
  *
  * Sale de la maqueta de Tomás (mapa-seguridad/, aprobada el 04/11/2026): mapa
  * coloreado por localidad o por comisaría, eventos o variación contra la
- * semana anterior, operatividad policial y los casos con dirección a nivel de
- * cuadra. Usa SOLO lo que trae cada presentación: no hay otra fuente.
+ * semana anterior y operatividad policial. Usa SOLO lo que trae cada
+ * presentación: no hay otra fuente.
+ *
+ * Los casos con dirección (fichas QTH, a nivel de cuadra) ya no son una capa
+ * aparte: desde el 17/12/2026, a pedido de Tomás, entran como puntos de robo en
+ * la misma capa que los estimados (`unirCasosYPuntos`), porque tener las dos
+ * cosas confundía. Se siguen cargando igual en «Cargar mesa».
  *
  * Lo ve cualquiera con perfil; carga Coordinación (botón «Cargar mesa»).
  *
@@ -20,10 +25,18 @@ import { Car, Crosshair, ShieldAlert, Upload, UserCheck } from 'lucide-react';
 import { EncabezadoPagina, Pagina } from '../../componentes/Layout.jsx';
 import { Aviso, Boton, BotonAlternable, Conmutador, Metrica, Vacio } from '../../componentes/Basicos.jsx';
 import { GraficoLineas } from '../../componentes/Graficos.jsx';
-import { MapaLeaflet, TRAZO_PIN } from '../../componentes/MapaLeaflet.jsx';
+import { MapaLeaflet } from '../../componentes/MapaLeaflet.jsx';
 import { puedeEscribir, useRol } from '../../estado/sesion.js';
 import { casosDeSemana, leerSeries, puntosDeSemana, seguridadDisponible } from '../../datos/supabaseSeguridad.js';
-import { MODALIDADES, SIN_CARATULA, TODAS, caratulasDe, contarPorModalidad, filtrarPuntos } from '../../datos/seguridad/puntos.js';
+import {
+  MODALIDADES,
+  SIN_CARATULA,
+  TODAS,
+  caratulasDe,
+  contarPorModalidad,
+  filtrarPuntos,
+  unirCasosYPuntos,
+} from '../../datos/seguridad/puntos.js';
 import {
   armarSeries,
   filasDeSemana,
@@ -35,7 +48,7 @@ import {
   variacion,
 } from '../../datos/seguridad/series.js';
 import { formasDelPartido, useLimitePartido } from '../bacheo/formas.js';
-import { PREFIJO_ZONA, formasDeCasos, formasDePuntos, formasDeSedes, formasDeZonas, useCapasSeguridad } from './formas.js';
+import { PREFIJO_ZONA, formasDePuntos, formasDeSedes, formasDeZonas, useCapasSeguridad } from './formas.js';
 import { CargaMesa } from './CargaMesa.jsx';
 
 const DIA_MES = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -50,9 +63,6 @@ export default function Seguridad() {
   const [por, setPor] = useState('localidad');
   const [medida, setMedida] = useState('eventos');
   const [zona, setZona] = useState(null);
-  const [casos, setCasos] = useState([]);
-  const [errorCasos, setErrorCasos] = useState(null);
-  const [verCasos, setVerCasos] = useState(true);
   const [verSedes, setVerSedes] = useState(true);
   const [puntos, setPuntos] = useState([]);
   const [verPuntos, setVerPuntos] = useState(true);
@@ -88,18 +98,13 @@ export default function Seguridad() {
 
   useEffect(() => {
     setZona(null);
-    setCasos([]);
     setPuntos([]);
-    setErrorCasos(null);
     if (!lunes) return undefined;
     let vivo = true;
-    casosDeSemana(lunes)
-      .then((c) => vivo && setCasos(c))
-      .catch((e) => vivo && setErrorCasos(e));
-    // Sin puntos no se rompe nada: la capa queda vacía y el panel lo dice.
-    puntosDeSemana(lunes)
-      .then((p) => vivo && setPuntos(p))
-      .catch(() => vivo && setPuntos([]));
+    // Sin puntos o sin casos no se rompe nada: la capa queda con lo que haya.
+    Promise.all([puntosDeSemana(lunes).catch(() => []), casosDeSemana(lunes).catch(() => [])]).then(
+      ([estimados, casos]) => vivo && setPuntos(unirCasosYPuntos(estimados, casos)),
+    );
     return () => {
       vivo = false;
     };
@@ -119,9 +124,8 @@ export default function Seguridad() {
       ...formasDeZonas(capas[por], filas, medida),
       ...(verSedes ? formasDeSedes(capas.sedes) : []),
       ...(verPuntos ? formasDePuntos(puntosVisibles) : []),
-      ...(verCasos ? formasDeCasos(casos) : []),
     ],
-    [limite, capas, por, filas, medida, verSedes, verPuntos, puntosVisibles, verCasos, casos],
+    [limite, capas, por, filas, medida, verSedes, verPuntos, puntosVisibles],
   );
 
   if (cargando) {
@@ -154,7 +158,7 @@ export default function Seguridad() {
     <>
       <EncabezadoPagina
         titulo="Seguridad"
-        descripcion="Mesas Operativas de la Secretaría de Seguridad, semana a semana: eventos por localidad y comisaría, operatividad y casos a nivel de cuadra."
+        descripcion="Mesas Operativas de la Secretaría de Seguridad, semana a semana: eventos por localidad y comisaría, operatividad y puntos de los hechos."
         acciones={
           <div className="flex flex-wrap items-center gap-2">
             {series.semanas.length > 0 && (
@@ -239,12 +243,8 @@ export default function Seguridad() {
                   { valor: 'variacion', titulo: 'Variación' },
                 ]}
               />
-              <BotonAlternable className="inline-flex items-center gap-1.5" activo={verCasos} onClick={() => setVerCasos(!verCasos)}>
-                <MuestraPin />
-                Casos ({casos.length})
-              </BotonAlternable>
               <BotonAlternable activo={verPuntos} onClick={() => setVerPuntos(!verPuntos)}>
-                Puntos estimados ({puntosVisibles.length})
+                Puntos de los hechos ({puntosVisibles.length})
               </BotonAlternable>
               <BotonAlternable activo={verSedes} onClick={() => setVerSedes(!verSedes)}>
                 Sedes de comisaría
@@ -279,7 +279,7 @@ export default function Seguridad() {
                 <p className="text-xs text-tenue">
                   Fuente: {semana.mesa}
                   {semana.rol === 'comparacion' ? ' (semana de comparación de esa mesa)' : ''}. Eventos consumados y
-                  tentados (bitácora + actas). Los casos se muestran a nivel de cuadra. Los puntos estimados salen
+                  tentados (bitácora + actas). Los puntos con ubicación de ficha están a nivel de cuadra; los estimados salen
                   de las imágenes de los mapas de la mesa: margen de una cuadra, más en los mapas del partido entero.
                 </p>
               </div>
@@ -338,39 +338,13 @@ export default function Seguridad() {
                   </ul>
 
                   <h2 className="mt-3 text-xs font-semibold uppercase tracking-wide text-gris">
-                    Puntos estimados ({puntos.length})
+                    Puntos de los hechos ({puntos.length})
                   </h2>
                   {puntos.length === 0 ? (
-                    <p className="text-xs text-gris">No hay puntos estimados cargados para esta semana.</p>
+                    <p className="text-xs text-gris">No hay puntos cargados para esta semana.</p>
                   ) : (
                     <ResumenPuntos puntos={puntos} visibles={puntosVisibles} />
                   )}
-
-                  <h2 className="mt-3 text-xs font-semibold uppercase tracking-wide text-gris">
-                    Casos con dirección ({casos.length})
-                  </h2>
-                  {errorCasos && (
-                    <p className="text-xs text-tenue">No se pudieron leer los casos ({String(errorCasos.message ?? errorCasos)}).</p>
-                  )}
-                  {!errorCasos && casos.length === 0 && (
-                    <p className="text-xs text-gris">
-                      {semana.rol === 'comparacion'
-                        ? 'Los casos se cargan con la mesa de la que esta semana es la principal.'
-                        : 'No se cargaron casos para esta semana.'}
-                    </p>
-                  )}
-                  <ul className="flex flex-col gap-1">
-                    {casos.map((c) => (
-                      <li key={c.id} className="rounded-chip border border-borde px-2 py-1.5 text-xs">
-                        <p className="font-medium text-tinta">{c.cuadra}</p>
-                        <p className="text-gris">
-                          {[c.localidad, c.categoria, c.ubicacion === 'sin_ubicar' ? 'sin ubicar en el mapa' : c.ubicacion === 'manual' ? 'marcado a mano' : '']
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
                 </div>
               </section>
             </div>
@@ -435,18 +409,7 @@ function Leyenda({ medida, maximo }) {
   );
 }
 
-function MuestraPin() {
-  return (
-    <span className="seg-caso inline-block" aria-hidden="true">
-      <svg width="10" height="13" viewBox="0 0 24 32">
-        <path d={TRAZO_PIN} />
-        <circle cx="12" cy="12" r="4" />
-      </svg>
-    </span>
-  );
-}
-
-/** Modalidad (botones con su color) y carátula (lista) de los puntos estimados. */
+/** Modalidad (botones con su color) y carátula (lista) de los puntos. */
 function FiltroPuntos({ puntos, modalidades, alCambiarModalidades, caratulas, caratula, alCambiarCaratula }) {
   const cuenta = contarPorModalidad(puntos);
   const alternar = (m) => {
@@ -456,7 +419,7 @@ function FiltroPuntos({ puntos, modalidades, alCambiarModalidades, caratulas, ca
     alCambiarModalidades(nuevo);
   };
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar puntos estimados">
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar puntos">
       <span className="text-xs text-gris">Filtrar puntos:</span>
       {MODALIDADES.map((m) => (
         <BotonAlternable key={m} className="inline-flex items-center gap-1.5" activo={modalidades.has(m)} onClick={() => alternar(m)}>
@@ -482,6 +445,7 @@ function FiltroPuntos({ puntos, modalidades, alCambiarModalidades, caratulas, ca
 /** Cuántos puntos hay por modalidad y por carátula, y cuántos se ven con el filtro. */
 function ResumenPuntos({ puntos, visibles }) {
   const cuenta = contarPorModalidad(puntos);
+  const deFicha = puntos.filter((p) => p.origen === 'caso').length;
   const porCaratula = new Map();
   for (const p of puntos) for (const c of p.caratulas?.length ? p.caratulas : ['Sin carátula']) porCaratula.set(c, (porCaratula.get(c) ?? 0) + 1);
   return (
@@ -490,6 +454,11 @@ function ResumenPuntos({ puntos, visibles }) {
         {MODALIDADES.map((m) => `${cuenta[m]} ${m.toLowerCase()}`).join(' · ')}
         {visibles.length !== puntos.length ? ` — se ven ${visibles.length} con el filtro` : ''}
       </p>
+      {deFicha > 0 && (
+        <p>
+          {deFicha} con la ubicación de la ficha de la mesa (a nivel de cuadra); el resto, estimados desde los mapas.
+        </p>
+      )}
       <p>
         {[...porCaratula]
           .sort((a, b) => b[1] - a[1])

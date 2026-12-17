@@ -11,9 +11,13 @@ Operativas que presenta la Secretaría de Seguridad cada semana.
 2. Cuatro métricas de la semana: eventos (con variación), aprehendidos,
    vehículos recuperados y armas secuestradas (operatividad policial).
 3. Panel lateral: ranking de zonas, detalle de una zona con su serie semanal y
-   la lista de casos con dirección.
-4. Capas opcionales: casos (pines a nivel de cuadra), puntos estimados y sedes
-   de comisarías.
+   el resumen de los puntos.
+4. Capas opcionales: puntos de los hechos y sedes de comisarías. Desde el
+   17/12/2026 los casos con dirección no son una capa aparte: entran a la de
+   puntos como **robos** con su carátula (Finca, Automotor, Herido en ocasión de
+   delito, Otro), y un punto estimado a menos de 60 m de un caso del mismo tipo
+   se toma como el mismo hecho (queda el caso, que es más preciso). Ver
+   `unirCasosYPuntos()` en `src/datos/seguridad/puntos.js`.
 5. Filtro de los puntos estimados por modalidad (robo, hurto, tentativa) y por
    carátula (automotor, motovehículo, vía pública, finca…), como en la maqueta.
 6. Selector de semana que marca los huecos (semanas sin mesa).
@@ -44,7 +48,7 @@ regla, cambiarla en los dos lados.
 2. la operatividad leída;
 3. qué semanas ya publicadas va a reemplazar.
 
-Después, opcionalmente, los casos: calle + altura o calle + cruce, localidad y
+Después, opcionalmente, los casos (se ven como puntos de robo; ver arriba): calle + altura o calle + cruce, localidad y
 categoría. «Ubicar» los busca en el callejero oficial (mitad de cuadra o
 esquina). Lo que no aparece se marca tocando el mapa o se publica sin punto.
 
