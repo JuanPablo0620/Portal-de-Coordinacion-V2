@@ -669,6 +669,15 @@ path.seg-zona.corte-sel {
 .seg-caso path { fill: var(--color-tinta); stroke: var(--color-card); stroke-width: 1.5; }
 .seg-caso circle { fill: var(--color-card); }
 
+/* Puntos estimados desde los mapas de la mesa (0042). Color por modalidad con
+   tokens que ya existen y que no son el azul de la coropleta: rojo (robo),
+   violeta (hurto) y ocre (tentativa). Borde claro para separarlos del relleno
+   de la zona. Semitransparentes: son estimados y suelen apilarse. */
+path.seg-punto { stroke: var(--color-card); stroke-width: 1.5; fill-opacity: 0.85; }
+path.seg-punto-robo, .seg-muestra-robo { fill: var(--color-vencido); background-color: var(--color-vencido); }
+path.seg-punto-hurto, .seg-muestra-hurto { fill: var(--color-area-cor); background-color: var(--color-area-cor); }
+path.seg-punto-tentativa, .seg-muestra-tentativa { fill: var(--color-atencion); background-color: var(--color-atencion); }
+
 /* Sedes de comisaría: punto chico con borde, referencia y no dato. */
 path.seg-sede { fill: var(--color-card); stroke: var(--color-limite-mapa); stroke-width: 2.5; }
 

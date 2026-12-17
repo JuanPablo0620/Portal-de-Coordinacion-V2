@@ -19,7 +19,7 @@ que el otro no puede deducir leyendo el repo.
 
 ---
 
-**Última actualización:** 16/12/2026 · Claude, por pedido de Tomás
+**Última actualización:** 17/12/2026 · Claude, por pedido de Tomás
 **Traspasos que continúa:** `traspaso-07-09-autenticacion.md` (Tomás),
 `traspaso-04-09-supabase-en-vivo.md` (JP)
 
@@ -43,6 +43,13 @@ PDF. Detalle: `docs/seguridad.md`. Reglas: `docs/decisiones/2026-12-16-mapa-segu
 
 Pasa `npm run verificar`, pero **no se probó todavía en un navegador** contra
 Supabase real: la carga de un PDF, «Ubicar» contra el Geoportal y la publicación.
+
+**17/12:** se sumaron los puntos estimados desde los mapas de las mesas, con filtro
+por modalidad y carátula (`0042_seguridad_puntos.sql` + `08-seguridad-puntos.local.sql`,
+ver `docs/seguridad.md`). También se arregló `localidadesDelPartido()` en
+`geoportal.js`: pedía la geometría como `geometry` y la capa la llama `the_geom`, así
+que el servicio daba error y las localidades llegaban vacías (en Seguridad no se veía
+la demarcación con «Localidad»; Bacheo también las usa).
 
 ### Bacheo: todos los reclamos en el mapa (02/12)
 

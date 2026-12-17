@@ -148,3 +148,39 @@ test('series: niveles de color', () => {
   assert.deepEqual([0, 3, 10, 20].map((v) => nivelSecuencial(v, 20)), [0, 0, 2, 4]);
   assert.equal(nivelSecuencial(5, 0), null);
 });
+
+import {
+  SIN_CARATULA,
+  TODAS,
+  caratulasDe,
+  contarPorModalidad,
+  filtrarPuntos,
+  margenMetros,
+} from '../src/datos/seguridad/puntos.js';
+
+const PUNTOS = [
+  { modalidad: 'Robo', caratulas: ['Automotor'], m_por_pixel: 7.9 },
+  { modalidad: 'Hurto', caratulas: ['Automotor', 'Vía pública'], m_por_pixel: 15.7 },
+  { modalidad: 'Tentativa', caratulas: [], m_por_pixel: 3.9 },
+  { modalidad: 'Robo', caratulas: [], m_por_pixel: null },
+];
+
+test('puntos: carátulas presentes, con «sin carátula» al final si hay puntos de zona', () => {
+  assert.deepEqual(caratulasDe(PUNTOS), ['Automotor', 'Vía pública', SIN_CARATULA]);
+  assert.deepEqual(caratulasDe(PUNTOS.slice(0, 2)), ['Automotor', 'Vía pública']);
+});
+
+test('puntos: el filtro combina modalidad y carátula', () => {
+  const todas = new Set(['Robo', 'Hurto', 'Tentativa']);
+  assert.equal(filtrarPuntos(PUNTOS, { modalidades: todas, caratula: TODAS }).length, 4);
+  assert.equal(filtrarPuntos(PUNTOS, { modalidades: new Set(['Robo']), caratula: TODAS }).length, 2);
+  assert.equal(filtrarPuntos(PUNTOS, { modalidades: todas, caratula: 'Automotor' }).length, 2);
+  assert.equal(filtrarPuntos(PUNTOS, { modalidades: new Set(['Hurto']), caratula: 'Vía pública' }).length, 1);
+  assert.equal(filtrarPuntos(PUNTOS, { modalidades: todas, caratula: SIN_CARATULA }).length, 2);
+  assert.equal(filtrarPuntos(PUNTOS, { modalidades: new Set(), caratula: TODAS }).length, 0);
+});
+
+test('puntos: conteo por modalidad y margen según la escala del mapa', () => {
+  assert.deepEqual(contarPorModalidad(PUNTOS), { Robo: 2, Hurto: 1, Tentativa: 1 });
+  assert.deepEqual(PUNTOS.map(margenMetros), [30, 50, 30, 30]);
+});

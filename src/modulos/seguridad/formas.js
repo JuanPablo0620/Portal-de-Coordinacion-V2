@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { jurisdiccionesComisarias, localidadesDelPartido, sedesComisarias } from '../../datos/geoportal.js';
 import { claveLocalidad, nivelSecuencial, nivelVariacion } from '../../datos/seguridad/series.js';
+import { margenMetros } from '../../datos/seguridad/puntos.js';
 
 export const PREFIJO_ZONA = 'zona:';
 export const PREFIJO_CASO = 'caso:';
@@ -69,6 +70,23 @@ export function formasDeSedes(sedes) {
     clase: 'seg-sede',
     interactiva: false,
     titulo: /^\d/.test(s.nombre) ? `Comisaría ${s.nombre}` : s.nombre || `Sede ${i + 1}`,
+  }));
+}
+
+/**
+ * Puntos estimados desde los mapas de la mesa: círculos chicos, color por
+ * modalidad. Debajo de los casos (que son más precisos) y sin foco propio: son
+ * cientos; el panel los resume.
+ */
+export function formasDePuntos(puntos) {
+  return puntos.map((p) => ({
+    id: null,
+    tipo: 'punto',
+    puntos: { lat: p.lat, lng: p.lng },
+    radio: 5,
+    clase: `seg-punto seg-punto-${p.modalidad.toLowerCase()}`,
+    interactiva: false,
+    titulo: `${p.detalle || p.modalidad}${p.caratulas?.length ? ` · ${p.caratulas.join(', ')}` : ''} · ubicación estimada desde el mapa de la mesa (±${margenMetros(p)} m)`,
   }));
 }
 

@@ -25,8 +25,12 @@ Decisiones de Tomás al pasar la maqueta de `mapa-seguridad/` al portal.
    (pasó en el script con la mesa del 22-9). Si la fuente no cierra (las
    comisarías suman 167 y el total dice 166), se publican las filas y queda un
    aviso visible.
-7. **Fuera de esta versión: la idea 8 de la maqueta** (puntos estimados desde las
-   imágenes de los mapas del informe). Necesita procesar imagen
-   (`mapa-seguridad/puntos_aprox/georreferenciar.py`, Python) y en el navegador
-   no tiene sentido todavía. Si se retoma, entraría como casos con
-   `ubicacion = 'manual'` cargados desde ese script.
+7. **La idea 8 de la maqueta (puntos estimados desde los mapas) entró el 17/12**,
+   en una tabla propia (`0042`) y no como casos: son aproximados y vienen de otro
+   proceso. Se generan en Python, fuera del portal, porque hay que procesar
+   imágenes. La escala se busca solo entre los niveles de zoom de Google (15,7 /
+   7,9 / 3,9 / 2,0 m por píxel): buscarla libre dejaba calzar la trama de
+   manzanas en escalas falsas.
+8. **El filtro por tipo es solo para los puntos.** Las mesas dan los eventos por
+   tipo de delito solo para el partido entero, no por localidad ni comisaría:
+   las zonas del mapa no se pueden filtrar por tipo.

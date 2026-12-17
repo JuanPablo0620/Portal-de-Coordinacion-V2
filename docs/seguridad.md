@@ -12,8 +12,11 @@ Operativas que presenta la Secretaría de Seguridad cada semana.
    vehículos recuperados y armas secuestradas (operatividad policial).
 3. Panel lateral: ranking de zonas, detalle de una zona con su serie semanal y
    la lista de casos con dirección.
-4. Capas opcionales: casos (pines a nivel de cuadra) y sedes de comisarías.
-5. Selector de semana que marca los huecos (semanas sin mesa).
+4. Capas opcionales: casos (pines a nivel de cuadra), puntos estimados y sedes
+   de comisarías.
+5. Filtro de los puntos estimados por modalidad (robo, hurto, tentativa) y por
+   carátula (automotor, motovehículo, vía pública, finca…), como en la maqueta.
+6. Selector de semana que marca los huecos (semanas sin mesa).
 
 ## De dónde salen los datos
 
@@ -22,6 +25,7 @@ Operativas que presenta la Secretaría de Seguridad cada semana.
 | Eventos por localidad y comisaría | PDF, página de «Bitácora» (texto) | `src/datos/seguridad/mesa.js`, en el navegador |
 | Operatividad | PDF, página «Operatividad policial» (texto) | ídem |
 | Casos con dirección | PDF, fichas (imagen) | se tipean en la pantalla de carga |
+| Puntos estimados | PDF, mapas (imagen) | `mapa-seguridad/puntos_aprox/procesar_mesas.py` (repo de contexto) |
 | Localidades, jurisdicciones, sedes, callejero | Geoportal (`/geo`) | `src/datos/geoportal.js` |
 
 El lector replica `mapa-seguridad/extraer_tablas.py` y la parte de texto de
@@ -57,6 +61,25 @@ Carga inicial (una vez, después de `0041`):
 (`*.local.sql`); lo genera `mapa-seguridad/carga_portal.py` en el repo de
 contexto. Trae las 34 semanas del 23/03 al 22/11 y los 11 casos de la mesa del
 4-8.
+
+## Puntos estimados (desde el 17/12/2026)
+
+Cada mesa trae mapas con un punto por hecho, de color según la modalidad. Son
+capturas de Google Maps: un script de Python las alinea con el plano de calles,
+detecta los puntos y une los que se repiten entre mapas (el mapa de una
+comisaría y el de una carátula muestran el mismo hecho). Detalle y controles en
+el encabezado de `procesar_mesas.py`.
+
+- Son aproximados: el tooltip muestra el margen (30 m en mapas de zona, 50 m en
+  los del partido entero). Pueden faltar hechos que en la imagen se superponían.
+- Se excluyen los mapas de patrullaje sugerido y de hallazgos (no son hechos) y
+  los que muestran otro período que la semana de la mesa.
+- **Se cargan aparte**, porque el navegador no procesa las imágenes. Por cada
+  mesa nueva, en el repo de contexto:
+  1. `py -3.12 mapa-seguridad/puntos_aprox/procesar_mesas.py --solo <d-m-aaaa>`
+  2. `py -3.12 mapa-seguridad/carga_portal.py --puntos`
+  3. correr `supabase/datos/carga-inicial/08-seguridad-puntos.local.sql` en el
+     editor SQL (después de `0042_seguridad_puntos.sql`, una sola vez).
 
 ## Reglas que no hay que deshacer
 

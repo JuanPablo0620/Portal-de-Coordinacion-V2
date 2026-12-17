@@ -9,9 +9,10 @@
  *
  * Lo ve cualquiera con perfil; carga Coordinación (botón «Cargar mesa»).
  *
- * Quedó afuera de esta versión la idea 8 de la maqueta (puntos estimados a
- * partir de las imágenes de los mapas del informe): necesita procesar imágenes
- * y hoy solo existe como script de Python (`mapa-seguridad/puntos_aprox/`).
+ * Los puntos estimados (idea 8 de la maqueta, desde el 17/12/2026) salen de las
+ * imágenes de los mapas de cada mesa. El navegador no procesa imágenes: los
+ * genera `mapa-seguridad/puntos_aprox/procesar_mesas.py` y se cargan aparte
+ * (`0042`). Se filtran por modalidad y carátula, como en la maqueta.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -21,7 +22,8 @@ import { Aviso, Boton, BotonAlternable, Conmutador, Metrica, Vacio } from '../..
 import { GraficoLineas } from '../../componentes/Graficos.jsx';
 import { MapaLeaflet, TRAZO_PIN } from '../../componentes/MapaLeaflet.jsx';
 import { puedeEscribir, useRol } from '../../estado/sesion.js';
-import { casosDeSemana, leerSeries, seguridadDisponible } from '../../datos/supabaseSeguridad.js';
+import { casosDeSemana, leerSeries, puntosDeSemana, seguridadDisponible } from '../../datos/supabaseSeguridad.js';
+import { MODALIDADES, SIN_CARATULA, TODAS, caratulasDe, contarPorModalidad, filtrarPuntos } from '../../datos/seguridad/puntos.js';
 import {
   armarSeries,
   filasDeSemana,
@@ -33,7 +35,7 @@ import {
   variacion,
 } from '../../datos/seguridad/series.js';
 import { formasDelPartido, useLimitePartido } from '../bacheo/formas.js';
-import { PREFIJO_ZONA, formasDeCasos, formasDeSedes, formasDeZonas, useCapasSeguridad } from './formas.js';
+import { PREFIJO_ZONA, formasDeCasos, formasDePuntos, formasDeSedes, formasDeZonas, useCapasSeguridad } from './formas.js';
 import { CargaMesa } from './CargaMesa.jsx';
 
 const DIA_MES = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -52,6 +54,10 @@ export default function Seguridad() {
   const [errorCasos, setErrorCasos] = useState(null);
   const [verCasos, setVerCasos] = useState(true);
   const [verSedes, setVerSedes] = useState(true);
+  const [puntos, setPuntos] = useState([]);
+  const [verPuntos, setVerPuntos] = useState(true);
+  const [modalidades, setModalidades] = useState(() => new Set(MODALIDADES));
+  const [caratula, setCaratula] = useState(TODAS);
 
   const leer = async (preferida) => {
     if (!seguridadDisponible()) {
@@ -83,18 +89,28 @@ export default function Seguridad() {
   useEffect(() => {
     setZona(null);
     setCasos([]);
+    setPuntos([]);
     setErrorCasos(null);
     if (!lunes) return undefined;
     let vivo = true;
     casosDeSemana(lunes)
       .then((c) => vivo && setCasos(c))
       .catch((e) => vivo && setErrorCasos(e));
+    // Sin puntos no se rompe nada: la capa queda vacía y el panel lo dice.
+    puntosDeSemana(lunes)
+      .then((p) => vivo && setPuntos(p))
+      .catch(() => vivo && setPuntos([]));
     return () => {
       vivo = false;
     };
   }, [lunes]);
 
   const filas = useMemo(() => (lunes ? filasDeSemana(series, por, lunes) : []), [series, por, lunes]);
+  const caratulas = useMemo(() => caratulasDe(puntos), [puntos]);
+  const puntosVisibles = useMemo(
+    () => filtrarPuntos(puntos, { modalidades, caratula: caratulas.includes(caratula) ? caratula : TODAS }),
+    [puntos, modalidades, caratula, caratulas],
+  );
   const capas = useCapasSeguridad();
   const limite = useLimitePartido();
   const formas = useMemo(
@@ -102,9 +118,10 @@ export default function Seguridad() {
       ...formasDelPartido(limite),
       ...formasDeZonas(capas[por], filas, medida),
       ...(verSedes ? formasDeSedes(capas.sedes) : []),
+      ...(verPuntos ? formasDePuntos(puntosVisibles) : []),
       ...(verCasos ? formasDeCasos(casos) : []),
     ],
-    [limite, capas, por, filas, medida, verSedes, verCasos, casos],
+    [limite, capas, por, filas, medida, verSedes, verPuntos, puntosVisibles, verCasos, casos],
   );
 
   if (cargando) {
@@ -226,11 +243,24 @@ export default function Seguridad() {
                 <MuestraPin />
                 Casos ({casos.length})
               </BotonAlternable>
+              <BotonAlternable activo={verPuntos} onClick={() => setVerPuntos(!verPuntos)}>
+                Puntos estimados ({puntosVisibles.length})
+              </BotonAlternable>
               <BotonAlternable activo={verSedes} onClick={() => setVerSedes(!verSedes)}>
                 Sedes de comisaría
               </BotonAlternable>
               <Leyenda medida={medida} maximo={Math.max(0, ...filas.map((f) => f.eventos))} />
             </div>
+            {verPuntos && puntos.length > 0 && (
+              <FiltroPuntos
+                puntos={puntos}
+                modalidades={modalidades}
+                alCambiarModalidades={setModalidades}
+                caratulas={caratulas}
+                caratula={caratulas.includes(caratula) ? caratula : TODAS}
+                alCambiarCaratula={setCaratula}
+              />
+            )}
             {medida === 'variacion' && !previo && (
               <p className="text-xs text-gris">
                 No hay mesa de la semana anterior: la variación no se puede calcular y el mapa queda sin color.
@@ -249,7 +279,8 @@ export default function Seguridad() {
                 <p className="text-xs text-tenue">
                   Fuente: {semana.mesa}
                   {semana.rol === 'comparacion' ? ' (semana de comparación de esa mesa)' : ''}. Eventos consumados y
-                  tentados (bitácora + actas). Los casos se muestran a nivel de cuadra.
+                  tentados (bitácora + actas). Los casos se muestran a nivel de cuadra. Los puntos estimados salen
+                  de las imágenes de los mapas de la mesa: margen de una cuadra, más en los mapas del partido entero.
                 </p>
               </div>
 
@@ -305,6 +336,15 @@ export default function Seguridad() {
                       </li>
                     ))}
                   </ul>
+
+                  <h2 className="mt-3 text-xs font-semibold uppercase tracking-wide text-gris">
+                    Puntos estimados ({puntos.length})
+                  </h2>
+                  {puntos.length === 0 ? (
+                    <p className="text-xs text-gris">No hay puntos estimados cargados para esta semana.</p>
+                  ) : (
+                    <ResumenPuntos puntos={puntos} visibles={puntosVisibles} />
+                  )}
 
                   <h2 className="mt-3 text-xs font-semibold uppercase tracking-wide text-gris">
                     Casos con dirección ({casos.length})
@@ -403,5 +443,62 @@ function MuestraPin() {
         <circle cx="12" cy="12" r="4" />
       </svg>
     </span>
+  );
+}
+
+/** Modalidad (botones con su color) y carátula (lista) de los puntos estimados. */
+function FiltroPuntos({ puntos, modalidades, alCambiarModalidades, caratulas, caratula, alCambiarCaratula }) {
+  const cuenta = contarPorModalidad(puntos);
+  const alternar = (m) => {
+    const nuevo = new Set(modalidades);
+    if (nuevo.has(m)) nuevo.delete(m);
+    else nuevo.add(m);
+    alCambiarModalidades(nuevo);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar puntos estimados">
+      <span className="text-xs text-gris">Filtrar puntos:</span>
+      {MODALIDADES.map((m) => (
+        <BotonAlternable key={m} className="inline-flex items-center gap-1.5" activo={modalidades.has(m)} onClick={() => alternar(m)}>
+          <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 rounded-full seg-muestra-${m.toLowerCase()}`} />
+          {m} ({cuenta[m]})
+        </BotonAlternable>
+      ))}
+      <label className="flex items-center gap-1.5 text-xs text-gris">
+        Carátula
+        <select className="campo-base py-1 text-sm" value={caratula} onChange={(e) => alCambiarCaratula(e.target.value)}>
+          <option value={TODAS}>Todas</option>
+          {caratulas.map((c) => (
+            <option key={c} value={c}>
+              {c === SIN_CARATULA ? 'Sin carátula (mapa de zona)' : c}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+/** Cuántos puntos hay por modalidad y por carátula, y cuántos se ven con el filtro. */
+function ResumenPuntos({ puntos, visibles }) {
+  const cuenta = contarPorModalidad(puntos);
+  const porCaratula = new Map();
+  for (const p of puntos) for (const c of p.caratulas?.length ? p.caratulas : ['Sin carátula']) porCaratula.set(c, (porCaratula.get(c) ?? 0) + 1);
+  return (
+    <div className="flex flex-col gap-1 text-xs text-gris">
+      <p>
+        {MODALIDADES.map((m) => `${cuenta[m]} ${m.toLowerCase()}`).join(' · ')}
+        {visibles.length !== puntos.length ? ` — se ven ${visibles.length} con el filtro` : ''}
+      </p>
+      <p>
+        {[...porCaratula]
+          .sort((a, b) => b[1] - a[1])
+          .map(([c, n]) => `${c}: ${n}`)
+          .join(' · ')}
+      </p>
+      <p className="text-tenue">
+        Un punto puede estar en dos carátulas. Pueden faltar hechos que en el mapa de la mesa quedaban superpuestos.
+      </p>
+    </div>
   );
 }

@@ -419,7 +419,10 @@ export async function callesQueCoinciden(patrones, { limite = 800 } = {}) {
 
 /** Polígonos de las localidades del partido: `[{ nombre, contornos }]`. */
 export async function localidadesDelPartido() {
-  const features = await wfs(CAPA_LOCALIDADES, { campos: ['nombre'], limite: 40 });
+  // La geometría de esta capa se llama `the_geom`, no `geometry` como la del
+  // callejero: pedida con el nombre equivocado, el servicio responde un error y
+  // las localidades quedaban vacías sin que nada lo avisara (16/12/2026).
+  const features = await wfs(CAPA_LOCALIDADES, { campos: ['nombre'], geom: 'the_geom', limite: 40 });
   return features
     .map((f) => ({ nombre: f.properties?.nombre ?? '', contornos: contornosDe(f.geometry) }))
     .filter((l) => l.nombre && l.contornos.length);

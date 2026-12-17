@@ -50,6 +50,24 @@ export async function leerSeries() {
   return { semanas: semanas ?? [], eventos };
 }
 
+/**
+ * Puntos estimados de una semana (`0042`). Si la migración no se corrió todavía,
+ * PostgREST responde que la tabla no existe: se devuelve vacío para que el resto
+ * del módulo siga andando.
+ */
+export async function puntosDeSemana(lunes) {
+  exigirSupabase();
+  const { data, error } = await supabase
+    .from('seguridad_puntos')
+    .select('id, lat, lng, modalidad, detalle, caratulas, paginas, m_por_pixel')
+    .eq('lunes', lunes);
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') return [];
+    throw error;
+  }
+  return data ?? [];
+}
+
 /** Los casos con dirección de una semana (a nivel de cuadra), en el orden de carga. */
 export async function casosDeSemana(lunes) {
   exigirSupabase();
