@@ -104,6 +104,36 @@ export function fechaDeEncabezado(rotulo, hoy) {
   return mejor.toISOString().slice(0, 10);
 }
 
+const DIA_SEMANA = { DOM: 0, LUN: 1, MAR: 2, MIE: 3, JUE: 4, VIE: 5, SAB: 6 };
+const diaDelRotulo = (rotulo) => DIA_SEMANA[clave(rotulo).slice(0, 3)];
+const diaIso = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
+const sumar = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+/**
+ * Corrige las fechas de encabezado que no coinciden con su día de la semana. La
+ * planilla del 28/12/2026 decía «VIE 01/12» por «VIE 01/01»: leída tal cual, la semana
+ * iba del 01/12 al 31/12 y la tira de días tapaba la lista. El día de la semana
+ * es más confiable que el número: se toma una columna que sí coincide y desde ahí se
+ * calcula la fecha de las otras.
+ * @returns {string[]} avisos para la carga
+ */
+export function corregirFechasEncabezado(columnas, rotulos) {
+  const ancla = columnas.find((c) => diaDelRotulo(rotulos[c.i]) === diaIso(c.fecha));
+  if (!ancla) return [];
+  const avisos = [];
+  for (const c of columnas) {
+    const dia = diaDelRotulo(rotulos[c.i]);
+    if (dia === undefined || dia === diaIso(c.fecha)) continue;
+    let dif = dia - diaIso(ancla.fecha);
+    if (c.i > ancla.i && dif < 0) dif += 7;
+    if (c.i < ancla.i && dif > 0) dif -= 7;
+    const corregida = sumar(ancla.fecha, dif);
+    avisos.push(`La planilla dice «${rotulos[c.i].trim()}», pero esa fecha no cae ese día de la semana: se tomó el ${corregida.slice(8, 10)}/${corregida.slice(5, 7)}.`);
+    c.fecha = corregida;
+  }
+  return avisos;
+}
+
 const esLluvia = (k) => /\bLLUVIA\b/.test(k);
 
 /** «DESMONTE 9HS / HORMIGON 12HS» → [{ tarea: 'Desmonte', hora: '9 h' }, …] */
@@ -139,9 +169,10 @@ export function trabajosDesdeTabla(tabla, hoy) {
   const columnasDia = tabla.encabezado
     .map((rotulo, i) => ({ i, fecha: fechaDeEncabezado(rotulo, hoy) }))
     .filter((c) => c.fecha);
+  const avisosFechas = corregirFechasEncabezado(columnasDia, tabla.encabezado);
 
   const trabajos = [];
-  const avisos = [];
+  const avisos = [...avisosFechas];
   const novedadesPorDia = new Map();
 
   tabla.filas.forEach((fila, nFila) => {

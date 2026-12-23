@@ -522,3 +522,12 @@ test('Altos de Podestá sin calles se marca en todo el barrio, sin pedir nada al
   assert.ok(enAltosDePodesta({ descripcion: 'Calle D y Calle 8', localidad_planilla: 'Altos de Podestá' }));
   assert.ok(!enAltosDePodesta({ descripcion: 'Corrientes y Peron', localidad_planilla: 'Pablo Podestá' }));
 });
+
+test('una fecha de encabezado que no coincide con su día se corrige por el día de la semana', async () => {
+  const { corregirFechasEncabezado } = await import('../src/datos/bacheo/programacion.js');
+  const rotulos = ['', 'LUN 28/12', 'MAR 29/12', 'MIE 30/12', 'JUE 31/12', 'VIE 01/12'];
+  const columnas = rotulos.map((r, i) => ({ i, fecha: fechaDeEncabezado(r, '2026-12-23') })).filter((c) => c.fecha);
+  const avisos = corregirFechasEncabezado(columnas, rotulos);
+  assert.deepEqual(columnas.map((c) => c.fecha), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01']);
+  assert.equal(avisos.length, 1);
+});
