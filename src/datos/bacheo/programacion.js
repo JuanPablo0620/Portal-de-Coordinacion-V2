@@ -279,6 +279,11 @@ export function unirProgramaciones(programaciones) {
     if (!porDia.has(n.fecha) || n.texto.length > porDia.get(n.fecha).texto.length) porDia.set(n.fecha, n);
   }
   const novedades = [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // Una semana de programación no pasa de 7 días. Si pasa, alguna fecha se leyó mal, y
+  // publicarla pisaría otra semana: el 23/12/2026 un «VIE 01/12» reemplazó la del 30/11.
+  if (Date.parse(fechas[fechas.length - 1]) - Date.parse(fechas[0]) > 6 * 86400000) {
+    throw new Error(`Las fechas de la planilla van del ${fechas[0].split('-').reverse().join('/')} al ${fechas[fechas.length - 1].split('-').reverse().join('/')}: es más de una semana. Revisá los encabezados de los días en el PDF.`);
+  }
   return {
     lunes: lunes[0],
     desde: fechas[0],

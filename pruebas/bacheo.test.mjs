@@ -531,3 +531,9 @@ test('una fecha de encabezado que no coincide con su día se corrige por el día
   assert.deepEqual(columnas.map((c) => c.fecha), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01']);
   assert.equal(avisos.length, 1);
 });
+
+test('una programación de más de una semana no se publica', async () => {
+  const { unirProgramaciones } = await import('../src/datos/bacheo/programacion.js');
+  const p = { fechas: ['2026-12-01', '2026-12-28', '2026-12-31'], trabajos: [], novedades: [], avisos: [] };
+  assert.throws(() => unirProgramaciones([p]), /más de una semana/);
+});
